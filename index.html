@@ -31,7 +31,7 @@ input.nt{width:80px;text-align:center;margin:0}
 #bul .c{text-align:center}#bul img{max-height:70px}#bul .btn{margin-top:8px;color:#fff;background:#0b7a4b}
 @media print{body>*:not(#bul){display:none!important}#bul{position:static;padding:0}.nop{display:none!important}}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0)}
-nav button{flex:1;background:none;border:0;padding:8px 0;color:var(--mut);font-size:11px}
+nav button{flex:1;background:none;border:0;padding:8px 0;color:var(--mut);font-size:10px}
 nav button span{display:block;font-size:19px}nav button.on{color:var(--ac);font-weight:600}
 </style>
 </head>
@@ -68,11 +68,14 @@ async function load(){
   const{data:e}=await sb.from('etablissements').select('*').eq('id',P.etablissement_id).single();E=e;
   $('hn').textContent=E.nom;go(tab);
 }
-function go(t){tab=t;
-  const T=[['home','Accueil','🏠'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
+const ALL=[['home','Accueil','🏠'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
+const ROLES={enseignant:['ho','el','no','ap','cl'],comptable:['home','el','fr','cl'],scolarite_univ:['home','el','ho','cl']};
+function go(t){
+  const T=ALL.filter(x=>!ROLES[P.role]||ROLES[P.role].includes(x[0]));
+  if(!T.find(x=>x[0]==t))t=T[0][0];tab=t;
   $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${x[2]}</span>${x[1]}</button>`).join('');
   $('v').innerHTML='Chargement…';
-  ({home:viewHome,el:viewEleves,no:viewNotes,ap:viewAppel,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
+  ({home:viewHome,el:viewEleves,no:viewNotes,ap:viewAppel,ho:viewHoraires,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
 }
 
 /* ---------- Connexion ---------- */
@@ -194,13 +197,15 @@ async function viewNotes(){
   const X=await ctx();if(!X.cl.length){$('v').innerHTML=noClasse;return}
   if(!X.cl.find(x=>x.id==NS.c))NS.c=X.cl[0].id;
   if(!X.pe.find(x=>x.id==NS.p))NS.p=X.pe[0]?X.pe[0].id:'';
-  const{data:mcs}=await sb.from('matieres_classes').select('id,coefficient,matieres(nom)').eq('classe_id',NS.c);
-  const M=mcs||[];if(!M.find(x=>x.id==NS.m))NS.m=M[0]?M[0].id:'';
+  const{data:mcs}=await sb.from('matieres_classes').select('id,coefficient,enseignant_id,matieres(nom)').eq('classe_id',NS.c);
+  let M=mcs||[];if(P.role==='enseignant')M=M.filter(x=>x.enseignant_id===P.id);
+  const ENS=dir()?((await sb.from('profils').select('id,nom,prenom').eq('role','enseignant')).data||[]):[];if(!M.find(x=>x.id==NS.m))NS.m=M[0]?M[0].id:'';
   let h=`${bm()}<h2>Notes et classement</h2><div class="card"><label>Classe</label><select onchange="NS.c=this.value;NS.m='';viewNotes()">${opt(X.cl,'id','nom',NS.c)}</select>`;
   if(!X.pe.length){h+=`<br><b>Ajoutez une période</b><label>Libellé (ex. Trimestre 1)</label><input id="pl"><label>Début</label><input id="pd" type="date"><label>Fin</label><input id="pf" type="date"><button class="btn" onclick="addPeriode('${X.an?X.an.id:''}')">Ajouter la période</button></div>`;$('v').innerHTML=h;msg=null;return}
   h+=`<label>Période</label><select onchange="NS.p=this.value;viewNotes()">${opt(X.pe,'id','libelle',NS.p)}</select></div>
-  <div class="card"><b>Matières</b>${M.length?`<label>Matière à noter</label><select onchange="NS.m=this.value;viewNotes()">${opt(M,'id',x=>x.matieres.nom+' (coef. '+x.coefficient+')',NS.m)}</select>`:''}
-  <label>Nouvelle matière</label><input id="mn" placeholder="Mathématiques"><label>Coefficient</label><input id="mk" type="number" value="1" min="1"><button class="btn o" onclick="addMatiere()">Ajouter à la classe</button></div>`;
+  <div class="card"><b>Matières</b>${P.role==='enseignant'&&!M.length?'<p class="mut">Aucune matière ne vous est encore attribuée par la direction.</p>':''}${M.length?`<label>Matière à noter</label><select onchange="NS.m=this.value;viewNotes()">${opt(M,'id',x=>x.matieres.nom+' (coef. '+x.coefficient+')',NS.m)}</select>`:''}
+  ${dir()?`<label>Nouvelle matière</label><input id="mn" placeholder="Mathématiques"><label>Coefficient</label><input id="mk" type="number" value="1" min="1">
+  <label>Enseignant</label><select id="me"><option value="">— non attribué —</option>${opt(ENS,'id',x=>nm(x))}</select><button class="btn o" onclick="addMatiere()">Ajouter à la classe</button>`:''}</div>`;
   const el=await elevesDe(NS.c),nmap={};el.forEach(e=>nmap[e.id]=nm(e));
   if(NS.m){const ev=await getEval();NS.ev=ev?ev.id:'';
     const{data:nt}=await sb.from('notes').select('eleve_id,valeur').eq('evaluation_id',NS.ev);const nv={};(nt||[]).forEach(n=>nv[n.eleve_id]=n.valeur);
@@ -242,10 +247,34 @@ async function addPeriode(a){if(!a){say('Définissez d’abord l’année couran
 async function addMatiere(){
   const{data,error}=await sb.from('matieres').upsert({etablissement_id:E.id,nom:val('mn')},{onConflict:'etablissement_id,nom'}).select().single();
   if(error){say('Erreur : '+error.message,1);return viewNotes()}
-  run(sb.from('matieres_classes').insert({etablissement_id:E.id,classe_id:NS.c,matiere_id:data.id,coefficient:+val('mk')||1}),'Matière ajoutée.',viewNotes)}
+  run(sb.from('matieres_classes').insert({etablissement_id:E.id,classe_id:NS.c,matiere_id:data.id,coefficient:+val('mk')||1,enseignant_id:$('me').value||null}),'Matière ajoutée.',viewNotes)}
 async function setNote(id,v){const x=v===''?null:Math.min(20,Math.max(0,+v));
   const{error}=await sb.from('notes').upsert({etablissement_id:E.id,evaluation_id:NS.ev,eleve_id:id,valeur:x},{onConflict:'evaluation_id,eleve_id'});
   if(error)say('Erreur : '+error.message,1);viewNotes()}
+
+/* ---------- Emploi du temps ---------- */
+const JOURS=['','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+async function viewHoraires(){
+  const[h,c,m,p]=await Promise.all([
+    sb.from('emplois_du_temps').select('*, classes(nom), matieres(nom)').order('jour').order('debut'),
+    sb.from('classes').select('id,nom,annees_scolaires(courante)').order('nom'),
+    sb.from('matieres').select('id,nom').order('nom'),
+    sb.from('profils').select('id,nom,prenom').eq('role','enseignant')]);
+  let L=h.data||[];if(P.role==='enseignant')L=L.filter(x=>x.enseignant_id===P.id);
+  const C=(c.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante),M=m.data||[],EN=p.data||[];
+  const en={};EN.forEach(x=>en[x.id]=nm(x));
+  const edit=dir()||P.role==='scolarite_univ'||P.role==='enseignant';
+  let b='';for(let j=1;j<=6;j++){const d=L.filter(x=>x.jour==j);if(!d.length)continue;
+    b+=`<div class="card"><b>${JOURS[j]}</b>${d.map(x=>`<div class="row"><div>${x.debut.slice(0,5)} – ${x.fin.slice(0,5)} · ${esc(x.matieres?x.matieres.nom:'')}<br><small>${esc(x.classes?x.classes.nom:'')}${x.salle?' · salle '+esc(x.salle):''}${en[x.enseignant_id]?' · '+esc(en[x.enseignant_id]):''}</small></div>${edit?`<button class="btn o" style="width:auto" onclick="delCreneau('${x.id}')">Suppr.</button>`:''}</div>`).join('')}</div>`}
+  $('v').innerHTML=`${bm()}<h2>${P.role==='enseignant'?'Mes cours':'Emploi du temps'}</h2>${b||'<div class="card"><span class="mut">Aucun cours programmé.</span></div>'}
+  ${edit?`<div class="card"><b>Ajouter un cours</b><label>Classe</label><select id="hc">${opt(C,'id','nom')}</select>
+  <label>Matière</label><select id="hm">${opt(M,'id','nom')}</select>
+  ${P.role==='enseignant'?'':`<label>Enseignant</label><select id="he"><option value="">—</option>${opt(EN,'id',x=>nm(x))}</select>`}
+  <label>Jour</label><select id="hj">${[1,2,3,4,5,6].map(j=>`<option value="${j}">${JOURS[j]}</option>`).join('')}</select>
+  <label>Début</label><input id="hd" type="time" value="08:00"><label>Fin</label><input id="hf" type="time" value="09:00">
+  <label>Salle (facultatif)</label><input id="hs"><button class="btn" onclick="addCreneau()">Ajouter au planning</button></div>`:''}`;msg=null}
+function addCreneau(){run(sb.from('emplois_du_temps').insert({etablissement_id:E.id,classe_id:$('hc').value,matiere_id:$('hm').value,enseignant_id:P.role==='enseignant'?P.id:($('he').value||null),jour:+$('hj').value,debut:$('hd').value,fin:$('hf').value,salle:val('hs')||null}),'Cours ajouté.',viewHoraires)}
+function delCreneau(id){run(sb.from('emplois_du_temps').delete().eq('id',id),'Cours supprimé.',viewHoraires)}
 
 /* ---------- Appel ---------- */
 let AP={c:'',a:''};
