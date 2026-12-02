@@ -45,6 +45,7 @@ nav button span{display:block;font-size:19px}nav button.on{color:var(--ac);font-
 const SUPABASE_URL='https://yfouxgorniyaxwelyimf.supabase.co';
 const SUPABASE_KEY='sb_publishable_sjkIdQJ6i27Zo_C7sb3N8Q_oC_kJ6fA';
 /* ============================================================== */
+let REC=/type=recovery/.test(location.hash);
 let sb,U=null,P=null,E=null,tab='home',msg=null;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -57,11 +58,13 @@ const dir=()=>P&&P.role==='direction';
 async function init(){
   if(SUPABASE_URL.startsWith('COLLE')){$('v').innerHTML='<div class="msg e">Configuration manquante : ouvrez index.html et remplacez SUPABASE_URL et SUPABASE_KEY.</div>';return}
   sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){REC=true;viewNewPw()}});
   const{data}=await sb.auth.getSession();U=data.session?data.session.user:null;
   await load();
 }
 async function load(){
   $('nv').innerHTML='';
+  if(REC)return viewNewPw();
   if(!U){return viewAuth()}
   const{data:p}=await sb.from('profils').select('*').eq('id',U.id).maybeSingle();P=p;
   if(!P){return viewOnboard()}
@@ -82,12 +85,50 @@ function go(t){
 function viewAuth(){$('hn').textContent='Progiciel';
   $('v').innerHTML=`${bm()}<div class="card"><h2>Connexion</h2>
   <label>E-mail</label><input id="em" type="email" autocomplete="email">
-  <label>Mot de passe (8 caractères minimum)</label><input id="pw" type="password" autocomplete="current-password">
+  <label>Mot de passe (8 caractères minimum)</label><input id="pw" type="password" autocomplete="current-password" oninput="chkPw()">
+  <button type="button" class="btn o" onclick="togglePw(['pw','pw2'])">👁 Afficher / masquer le mot de passe</button><br><br>
   <button class="btn" onclick="login()">Se connecter</button><br><br>
+  <button type="button" class="btn o" onclick="viewForgot()">Mot de passe oublié ?</button><br><br>
+  <hr style="border:0;border-top:1px solid var(--bd)"><p class="mut">Nouveau ? Retapez le mot de passe pour vérifier qu’il est identique.</p>
+  <label>Confirmer le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" oninput="chkPw()">
+  <p id="pwm" class="mut"></p>
   <button class="btn o" onclick="signup()">Créer un compte</button></div>`;msg=null}
+function viewForgot(){$('hn').textContent='Mot de passe oublié';
+  $('v').innerHTML=`${bm()}<div class="card"><h2>Récupérer mon compte</h2>
+  <p class="mut">Saisissez l’e-mail de votre compte. Vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+  <label>E-mail</label><input id="fe" type="email" autocomplete="email">
+  <button class="btn" onclick="sendReset()">Envoyer le lien</button><br><br>
+  <button class="btn o" onclick="msg=null;viewAuth()">Retour à la connexion</button></div>`;msg=null}
+async function sendReset(){const em=val('fe');
+  if(!em){say('Saisissez votre e-mail.',1);return viewForgot()}
+  const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+  say(error?'Erreur : '+error.message:'Si ce compte existe, un e-mail vient d’être envoyé. Ouvrez-le (vérifiez aussi les courriers indésirables) et touchez le lien.',!!error);viewForgot()}
+function viewNewPw(){$('nv').innerHTML='';$('hn').textContent='Nouveau mot de passe';
+  $('v').innerHTML=`${bm()}<div class="card"><h2>Choisissez un nouveau mot de passe</h2>
+  <label>Nouveau mot de passe (8 caractères minimum)</label><input id="n1" type="password" autocomplete="new-password" oninput="chkNew()">
+  <label>Confirmer</label><input id="n2" type="password" autocomplete="new-password" oninput="chkNew()">
+  <p id="nm" class="mut"></p>
+  <button type="button" class="btn o" onclick="togglePw(['n1','n2'])">👁 Afficher / masquer</button><br><br>
+  <button class="btn" onclick="saveNewPw()">Enregistrer le mot de passe</button></div>`;msg=null}
+function chkNew(){const a=$('n1').value,b=$('n2').value,m=$('nm');
+  m.textContent=!b?(a&&a.length<8?'Trop court : 8 caractères minimum.':''):(a===b?'✔ Les deux mots de passe sont identiques.':'✘ Les deux mots de passe sont différents.')}
+async function saveNewPw(){const a=$('n1').value,b=$('n2').value;
+  if(a.length<8){say('Mot de passe trop court : 8 caractères minimum.',1);return viewNewPw()}
+  if(a!==b){say('Les deux mots de passe sont différents.',1);return viewNewPw()}
+  const{error}=await sb.auth.updateUser({password:a});
+  if(error){say('Erreur : '+error.message,1);return viewNewPw()}
+  REC=false;history.replaceState(null,'',location.pathname);
+  const{data}=await sb.auth.getSession();U=data.session?data.session.user:null;
+  say('Mot de passe modifié.');load()}
+function togglePw(ids){ids.forEach(i=>{const e=$(i);if(e)e.type=e.type==='password'?'text':'password'})}
+function chkPw(){const a=$('pw').value,b=$('pw2')?$('pw2').value:'',m=$('pwm');if(!m)return;
+  m.textContent=!b?(a&&a.length<8?'Trop court : 8 caractères minimum.':''):(a===b?'✔ Les deux mots de passe sont identiques.':'✘ Les deux mots de passe sont différents.')}
 async function login(){const{data,error}=await sb.auth.signInWithPassword({email:val('em'),password:$('pw').value});
   if(error){say('Connexion impossible : '+error.message,1);return viewAuth()}U=data.user;msg=null;load()}
-async function signup(){const{data,error}=await sb.auth.signUp({email:val('em'),password:$('pw').value});
+async function signup(){
+  if($('pw').value.length<8){say('Mot de passe trop court : 8 caractères minimum.',1);return viewAuth()}
+  if($('pw').value!==$('pw2').value){say('Les deux mots de passe sont différents. Corrigez-les puis réessayez.',1);return viewAuth()}
+  const{data,error}=await sb.auth.signUp({email:val('em'),password:$('pw').value});
   if(error){say('Création impossible : '+error.message,1);return viewAuth()}
   if(!data.session){say('Compte créé. Confirmez votre e-mail, puis connectez-vous.');return viewAuth()}
   U=data.user;msg=null;load()}
@@ -141,14 +182,43 @@ async function viewClasses(){
   ${f(`<br><label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${N.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
   <label>Année</label><select id="ca">${A.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
   <button class="btn o" onclick="addClasse()">Ajouter la classe</button>`)}</div>
-  <div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div id="eq"></div>`;msg=null;if(dir())equipe()}
+  <div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div class="card"><b>Changer mon mot de passe</b>
+  <label>Nouveau mot de passe (8 caractères minimum)</label><input id="c1" type="password" autocomplete="new-password">
+  <label>Confirmer</label><input id="c2" type="password" autocomplete="new-password">
+  <button type="button" class="btn o" onclick="togglePw(['c1','c2'])">👁 Afficher / masquer</button><br><br>
+  <button class="btn" onclick="changePw()">Modifier</button></div><div id="eq"></div>`;msg=null;if(dir())equipe()}
+async function changePw(){const a=$('c1').value,b=$('c2').value;
+  if(a.length<8){say('Mot de passe trop court : 8 caractères minimum.',1);return viewClasses()}
+  if(a!==b){say('Les deux mots de passe sont différents.',1);return viewClasses()}
+  const{error}=await sb.auth.updateUser({password:a});
+  say(error?'Erreur : '+error.message:'Mot de passe modifié.',!!error);viewClasses()}
 async function equipe(){
   const[a,b]=await Promise.all([sb.from('profils').select('nom,prenom,role').order('nom'),sb.from('invitations').select('*').eq('utilise',false)]);
   $('eq').innerHTML=`<h2>Équipe</h2><div class="card">${(a.data||[]).map(x=>`<div class="row"><span>${esc(x.prenom)} ${esc(x.nom)}</span><span class="tag">${esc(x.role)}</span></div>`).join('')}</div>
   <div class="card"><b>Inviter un collègue</b><label>Rôle</label><select id="ir"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option></select>
   <button class="btn o" onclick="invite()">Générer un code</button>
   ${(b.data||[]).map(x=>`<div class="row"><span><b>${esc(x.code)}</b></span><span class="tag">${esc(x.role)}</span></div>`).join('')}
-  <p class="mut">Le collègue crée son compte dans l’application, puis choisit « J’ai un code d’invitation ».</p></div>`}
+  <p class="mut">Le collègue crée son compte dans l’application, puis choisit « J’ai un code d’invitation ».</p></div>
+  <div class="card"><b>Créer un compte directement</b><p class="mut">Vous créez le compte, la personne se connecte avec l’e-mail et le mot de passe que vous lui donnez.</p>
+  <label>Rôle</label><select id="cr"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option><option value="direction">Direction (administrateur)</option></select>
+  <label>Nom</label><input id="cn"><label>Prénom</label><input id="cp"><label>E-mail</label><input id="ce" type="email">
+  <label>Mot de passe provisoire (8 caractères minimum)</label><input id="cw" type="password">
+  <button type="button" class="btn o" onclick="togglePw(['cw'])">👁 Afficher / masquer</button><br><br>
+  <button class="btn" onclick="creerCompte()">Créer le compte</button></div>`}
+async function creerCompte(){
+  const nom=val('cn'),pre=val('cp'),em=val('ce'),pw=$('cw').value,r=$('cr').value;
+  if(!nom||!pre||!em||pw.length<8){say('Remplissez tous les champs (mot de passe : 8 caractères minimum).',1);return viewClasses()}
+  const{data:inv,error:e1}=await sb.from('invitations').insert({etablissement_id:E.id,role:r==='direction'?'enseignant':r}).select('code').single();
+  if(e1){say('Erreur : '+e1.message,1);return viewClasses()}
+  const c2=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'sb-tmp-creation'}});
+  const{data:s2,error:e2}=await c2.auth.signUp({email:em,password:pw});
+  if(e2||!s2.session){await sb.from('invitations').delete().eq('code',inv.code);
+    say(e2?'Erreur : '+e2.message:'Confirmation par e-mail requise : désactivez « Confirm email » dans Supabase.',1);return viewClasses()}
+  const{error:e3}=await c2.rpc('rejoindre_etablissement',{p_code:inv.code,p_nom:nom,p_prenom:pre});
+  if(e3){say('Erreur : '+e3.message,1);return viewClasses()}
+  if(r==='direction'){const{error:e4}=await sb.from('profils').update({role:'direction'}).eq('id',s2.user.id);
+    if(e4){say('Compte créé mais rôle direction non appliqué : '+e4.message,1);return viewClasses()}}
+  say('Compte créé pour '+pre+' '+nom+' ('+r+'). Donnez-lui son e-mail et son mot de passe provisoire.');viewClasses()}
 async function invite(){const{error}=await sb.from('invitations').insert({etablissement_id:E.id,role:$('ir').value});
   if(error)say('Erreur : '+error.message,1);viewClasses()}
 async function run(p,ok,back){const{error}=await p;say(error?'Erreur : '+error.message:ok,!!error);back()}
