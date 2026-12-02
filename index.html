@@ -19,7 +19,8 @@ h2{font-size:17px;margin:6px 0 10px}
 .row:last-child{border:0}small,.mut{color:var(--mut)}
 input,select{width:100%;padding:10px;margin:4px 0 8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
 label{font-size:13px;color:var(--mut)}
-input,select{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}main{overflow-x:hidden}
+input,select{min-width:0;max-width:100%}
+input[type=date],input[type=time]{display:block;width:100%;min-height:44px;-webkit-appearance:none;appearance:none}
 .btn{background:var(--ac);color:var(--on);border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;width:100%}
 .btn.o{background:var(--ac2);color:var(--ac)}
 .msg{padding:10px;border-radius:8px;background:var(--ac2);margin-bottom:10px}.msg.e{background:#fde8e5;color:#c0392b}
@@ -171,7 +172,7 @@ async function viewClasses(){
   const A=a.data||[],N=n.data||[],C=c.data||[];
   const f=dir()?(h=>h):()=>'';
   $('v').innerHTML=`${bm()}<h2>Année scolaire</h2><div class="card">
-  ${A.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${x.courante?'<span class="tag">courante</span>':''}</div>`).join('')||'<span class="mut">Aucune année.</span>'}
+  ${A.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${x.courante?'<span class="tag">courante</span>':(dir()?`<button class="btn o" style="width:auto" onclick="setCourante('${x.id}')">Rendre courante</button>`:'')}</div>`).join('')||'<span class="mut">Aucune année.</span>'}
   ${f(`<br><label>Libellé (ex. 2026-2027)</label><input id="al"><label>Début</label><input id="ad" type="date"><label>Fin</label><input id="af" type="date">
   <button class="btn" onclick="addAnnee()">Ajouter et définir comme courante</button>`)}</div>
   <h2>Niveaux</h2><div class="card">
@@ -180,7 +181,7 @@ async function viewClasses(){
   <h2>Classes</h2><div class="card">
   ${C.map(x=>`<div class="row"><span>${esc(x.nom)}</span><small>${esc(x.niveaux?.libelle)} · ${esc(x.annees_scolaires?.libelle)}</small></div>`).join('')||'<span class="mut">Aucune classe.</span>'}
   ${f(`<br><label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${N.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
-  <label>Année</label><select id="ca">${A.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
+  <label>Année</label><select id="ca">${opt(A,'id','libelle',(A.find(x=>x.courante)||{}).id)}</select>
   <button class="btn o" onclick="addClasse()">Ajouter la classe</button>`)}</div>
   <div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div class="card"><b>Changer mon mot de passe</b>
   <label>Nouveau mot de passe (8 caractères minimum)</label><input id="c1" type="password" autocomplete="new-password">
@@ -193,21 +194,23 @@ async function changePw(){const a=$('c1').value,b=$('c2').value;
   const{error}=await sb.auth.updateUser({password:a});
   say(error?'Erreur : '+error.message:'Mot de passe modifié.',!!error);viewClasses()}
 async function equipe(){
-  const[a,b]=await Promise.all([sb.from('profils').select('nom,prenom,role').order('nom'),sb.from('invitations').select('*').eq('utilise',false)]);
-  $('eq').innerHTML=`<h2>Équipe</h2><div class="card">${(a.data||[]).map(x=>`<div class="row"><span>${esc(x.prenom)} ${esc(x.nom)}</span><span class="tag">${esc(x.role)}</span></div>`).join('')}</div>
+  let a=await sb.from('profils').select('nom,prenom,role,matricule').order('nom');
+  if(a.error)a=await sb.from('profils').select('nom,prenom,role').order('nom');
+  const b=await sb.from('invitations').select('*').eq('utilise',false);
+  $('eq').innerHTML=`<h2>Équipe</h2><div class="card">${(a.data||[]).map(x=>`<div class="row"><div>${esc(x.prenom)} ${esc(x.nom)}${x.matricule?'<br><small>'+esc(x.matricule)+'</small>':''}</div><span class="tag">${esc(x.role)}</span></div>`).join('')}</div>
   <div class="card"><b>Inviter un collègue</b><label>Rôle</label><select id="ir"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option></select>
   <button class="btn o" onclick="invite()">Générer un code</button>
   ${(b.data||[]).map(x=>`<div class="row"><span><b>${esc(x.code)}</b></span><span class="tag">${esc(x.role)}</span></div>`).join('')}
   <p class="mut">Le collègue crée son compte dans l’application, puis choisit « J’ai un code d’invitation ».</p></div>
   <div class="card"><b>Créer un compte directement</b><p class="mut">Vous créez le compte, la personne se connecte avec l’e-mail et le mot de passe que vous lui donnez.</p>
   <label>Rôle</label><select id="cr"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option><option value="direction">Direction (administrateur)</option></select>
-  <label>Nom</label><input id="cn"><label>Prénom</label><input id="cp"><label>E-mail</label><input id="ce" type="email">
+  <label>Nom</label><input id="cn"><label>Prénom</label><input id="cp"><label>Date de naissance (sert au matricule)</label><input id="cd" type="date"><label>E-mail</label><input id="ce" type="email">
   <label>Mot de passe provisoire (8 caractères minimum)</label><input id="cw" type="password">
   <button type="button" class="btn o" onclick="togglePw(['cw'])">👁 Afficher / masquer</button><br><br>
   <button class="btn" onclick="creerCompte()">Créer le compte</button></div>`}
 async function creerCompte(){
   const nom=val('cn'),pre=val('cp'),em=val('ce'),pw=$('cw').value,r=$('cr').value;
-  if(!nom||!pre||!em||pw.length<8){say('Remplissez tous les champs (mot de passe : 8 caractères minimum).',1);return viewClasses()}
+  if(!nom||!pre||!em||!val('cd')||pw.length<8){say('Remplissez tous les champs, dont la date de naissance (mot de passe : 8 caractères minimum).',1);return viewClasses()}
   const{data:inv,error:e1}=await sb.from('invitations').insert({etablissement_id:E.id,role:r==='direction'?'enseignant':r}).select('code').single();
   if(e1){say('Erreur : '+e1.message,1);return viewClasses()}
   const c2=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'sb-tmp-creation'}});
@@ -216,14 +219,20 @@ async function creerCompte(){
     say(e2?'Erreur : '+e2.message:'Confirmation par e-mail requise : désactivez « Confirm email » dans Supabase.',1);return viewClasses()}
   const{error:e3}=await c2.rpc('rejoindre_etablissement',{p_code:inv.code,p_nom:nom,p_prenom:pre});
   if(e3){say('Erreur : '+e3.message,1);return viewClasses()}
-  if(r==='direction'){const{error:e4}=await sb.from('profils').update({role:'direction'}).eq('id',s2.user.id);
-    if(e4){say('Compte créé mais rôle direction non appliqué : '+e4.message,1);return viewClasses()}}
-  say('Compte créé pour '+pre+' '+nom+' ('+r+'). Donnez-lui son e-mail et son mot de passe provisoire.');viewClasses()}
+  const mat=await nextMat('profils',nom,pre,val('cd'),await anneeCourante());
+  const upd=r==='direction'?{role:'direction',matricule:mat}:{matricule:mat};
+  const{error:e4}=await sb.from('profils').update(upd).eq('id',s2.user.id);
+  if(e4){say('Compte créé, mais matricule/rôle non enregistrés : '+e4.message+' (lancez le script SQL de la colonne matricule).',1);return viewClasses()}
+  say('Compte créé pour '+pre+' '+nom+' ('+r+'), matricule '+mat+'. Donnez-lui son e-mail et son mot de passe provisoire.');viewClasses()}
 async function invite(){const{error}=await sb.from('invitations').insert({etablissement_id:E.id,role:$('ir').value});
   if(error)say('Erreur : '+error.message,1);viewClasses()}
 async function run(p,ok,back){const{error}=await p;say(error?'Erreur : '+error.message:ok,!!error);back()}
 async function addAnnee(){await sb.from('annees_scolaires').update({courante:false}).eq('etablissement_id',E.id);
   run(sb.from('annees_scolaires').insert({etablissement_id:E.id,libelle:val('al'),debut:val('ad'),fin:val('af'),courante:true}),'Année ajoutée.',viewClasses)}
+async function setCourante(id){
+  const r1=await sb.from('annees_scolaires').update({courante:false}).eq('etablissement_id',E.id);
+  if(r1.error){say('Erreur : '+r1.error.message,1);return viewClasses()}
+  run(sb.from('annees_scolaires').update({courante:true}).eq('id',id),'Année courante modifiée.',viewClasses)}
 function addNiveau(){run(sb.from('niveaux').insert({etablissement_id:E.id,libelle:val('nl')}),'Niveau ajouté.',viewClasses)}
 function addClasse(){run(sb.from('classes').insert({etablissement_id:E.id,nom:val('cn'),niveau_id:$('cv').value,annee_id:$('ca').value}),'Classe ajoutée.',viewClasses)}
 
@@ -231,22 +240,40 @@ function addClasse(){run(sb.from('classes').insert({etablissement_id:E.id,nom:va
 async function viewEleves(){
   const[e,c]=await Promise.all([
     sb.from('eleves').select('*, inscriptions_eleves(classes(nom))').order('nom'),
-    sb.from('classes').select('id,nom,annee_id, annees_scolaires(courante)').order('nom')]);
+    sb.from('classes').select('id,nom,annee_id, annees_scolaires(courante,libelle)').order('nom')]);
   const L=e.data||[],C=(c.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante);
   $('v').innerHTML=`${bm()}<h2>Élèves (${L.length})</h2><div class="card">
-  ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.tuteur_nom||'')} ${esc(x.tuteur_telephone||'')}</small></div>
+  ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.matricule)}${x.tuteur_nom?' · '+esc(x.tuteur_nom):''}</small></div>
   <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
   ${dir()?`<div class="card"><h2>Ajouter un élève</h2>
-  <label>Matricule</label><input id="em"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
-  <label>Date de naissance</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
-  <label>Classe (année courante)</label><select id="ec">${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}">${esc(x.nom)}</option>`).join('')}</select>
+  <label>Matricule (laisser vide : généré automatiquement)</label><input id="em" placeholder="ex. DIAMA102627001"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
+  <label>Date de naissance (sert au matricule)</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
+  <label>Classe (année courante)</label><select id="ec">${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}" data-al="${esc(x.annees_scolaires.libelle)}">${esc(x.nom)}</option>`).join('')}</select>
   <button class="btn" onclick="addEleve()">Enregistrer l’élève</button></div>`:''}`;msg=null}
 async function addEleve(){
   const o=$('ec').selectedOptions[0];
   if(!o){say('Créez d’abord une classe dans l’année courante.',1);return viewEleves()}
-  const{data,error}=await sb.from('eleves').insert({etablissement_id:E.id,matricule:val('em'),nom:val('en'),prenom:val('ep'),date_naissance:val('ed')||null,tuteur_nom:val('et'),tuteur_telephone:val('etl')}).select().single();
+  if(!val('en')||!val('ep')){say('Nom et prénom obligatoires.',1);return viewEleves()}
+  if(!val('em')&&!val('ed')){say('Saisissez la date de naissance pour générer le matricule (ou tapez un matricule).',1);return viewEleves()}
+  let data,error;
+  for(let k=0;k<3;k++){
+    const mat=val('em')||await nextMat('eleves',val('en'),val('ep'),val('ed'),o.dataset.al);
+    ({data,error}=await sb.from('eleves').insert({etablissement_id:E.id,matricule:mat,nom:val('en'),prenom:val('ep'),date_naissance:val('ed')||null,tuteur_nom:val('et'),tuteur_telephone:val('etl')}).select().single());
+    if(!error||error.code!=='23505'||val('em'))break}
   if(error){say('Erreur : '+error.message,1);return viewEleves()}
   run(sb.from('inscriptions_eleves').insert({etablissement_id:E.id,eleve_id:data.id,classe_id:o.value,annee_id:o.dataset.a}),'Élève enregistré.',viewEleves)}
+
+/* ---------- Matricule automatique ---------- */
+/* Format collé : NOM(3 lettres)+PRENOM(2 lettres)+ANNEE DE NAISSANCE(2 chiffres)+ANNEE SCOLAIRE(2627)+N° d'ordre(3 chiffres)   ex. DIAMA102627001 */
+const lt=(t,n)=>(String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z]/g,'').toUpperCase()+'XXX').slice(0,n);
+function an2(l){const m=String(l||'').match(/(\d{4})\D+(\d{4})/);return m?m[1].slice(2)+m[2].slice(2):String(l||'').replace(/\D/g,'').slice(-4).padStart(4,'0')}
+async function nextMat(table,nom,pre,naiss,anLib){
+  const base=lt(nom,3)+lt(pre,2)+(String(naiss||'').slice(2,4)||'00')+an2(anLib);
+  const{data}=await sb.from(table).select('matricule').like('matricule',base+'%');
+  let max=0;(data||[]).forEach(r=>{const m=String(r.matricule);if(m.length===base.length+3){const n=parseInt(m.slice(-3),10);if(n>max)max=n}});
+  return base+String(max+1).padStart(3,'0')}
+async function anneeCourante(){const{data}=await sb.from('annees_scolaires').select('libelle').eq('courante',true).maybeSingle();
+  return data?data.libelle:String(new Date().getFullYear())+'-'+String(new Date().getFullYear()+1)}
 
 /* ---------- Outils communs ---------- */
 const opt=(a,k,l,c)=>a.map(x=>`<option value="${x[k]}"${x[k]==c?' selected':''}>${esc(typeof l==='function'?l(x):x[l])}</option>`).join('');
