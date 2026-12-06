@@ -66,7 +66,7 @@ async function init(){
 async function load(){
   $('nv').innerHTML='';
   if(REC)return viewNewPw();
-  if(!U){return viewAuth()}
+  if(!U){return AU.role?viewAuth():viewLanding()}
   const{data:p}=await sb.from('profils').select('*').eq('id',U.id).maybeSingle();P=p;
   if(!P){return viewOnboard()}
   if(P.role==='admin_plateforme'){E={id:null,nom:'Plateforme'};$('hn').textContent='Plateforme';return go(tab)}
@@ -83,18 +83,33 @@ function go(t){
   ({home:viewHome,el:viewEleves,no:viewNotes,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
 }
 
+/* ---------- Accueil du site : choix du profil ---------- */
+let AU={role:'',mode:'login'};
+const PROFILS={directeur:['🏫','Je suis directeur','Directeur / administration'],enseignant:['👩‍🏫','Je suis enseignant','Enseignant'],parent:['👨‍👩‍👧','Je suis parent d’élève','Parent d’élève'],eleve:['🎓','Je suis élève ou étudiant','Élève / étudiant']};
+function viewLanding(){$('nv').innerHTML='';$('hn').textContent='Progiciel';
+  $('v').innerHTML=`${bm()}<div class="card" style="text-align:center"><h2>Gestion scolaire et universitaire</h2><p class="mut">Bienvenue. Qui êtes-vous ?</p></div>
+  ${Object.keys(PROFILS).map(k=>`<button class="btn o" style="margin-bottom:10px;text-align:left;font-size:17px;padding:16px" onclick="choisir('${k}')">${PROFILS[k][0]}&nbsp; ${PROFILS[k][1]}</button>`).join('')}`;msg=null}
+function choisir(r){AU={role:r,mode:'login'};msg=null;viewAuth()}
+function retourProfil(){AU={role:'',mode:'login'};msg=null;viewLanding()}
+function modeAuth(m){AU.mode=m;msg=null;viewAuth()}
+
 /* ---------- Connexion ---------- */
-function viewAuth(){$('hn').textContent='Progiciel';
-  $('v').innerHTML=`${bm()}<div class="card"><h2>Connexion</h2>
+function viewAuth(){$('nv').innerHTML='';$('hn').textContent='Progiciel';
+  if(!AU.role)return viewLanding();
+  const prem=AU.mode==='first',pr=PROFILS[AU.role];
+  const aide={directeur:'Vous créez votre compte, puis vous inscrivez votre établissement.',
+    enseignant:'Vous créez votre compte, puis vous saisissez le <b>code d’invitation</b> remis par la direction de votre établissement.',
+    parent:'Vous créez votre compte, puis vous saisissez le <b>code famille</b> remis par l’école. Il vous relie à votre enfant.',
+    eleve:'Vous créez votre compte, puis vous saisissez le <b>code élève</b> remis par l’école.'}[AU.role];
+  $('v').innerHTML=`${bm()}<div class="card"><button type="button" class="btn o" style="width:auto" onclick="retourProfil()">← Changer de profil</button>
+  <h2>${pr[0]} ${pr[2]}</h2>
+  <div class="seg" style="margin-bottom:10px"><button class="${prem?'':'on'}" onclick="modeAuth('login')">J’ai un compte</button><button class="${prem?'on':''}" onclick="modeAuth('first')">Première connexion</button></div>
+  ${prem?`<p class="mut">${aide}</p>`:''}
   <label>E-mail</label><input id="em" type="email" autocomplete="email">
-  <label>Mot de passe (8 caractères minimum)</label><input id="pw" type="password" autocomplete="current-password" oninput="chkPw()">
+  <label>Mot de passe (8 caractères minimum)</label><input id="pw" type="password" autocomplete="${prem?'new-password':'current-password'}" oninput="chkPw()">
+  ${prem?`<label>Confirmer le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" oninput="chkPw()"><p id="pwm" class="mut"></p>`:''}
   <button type="button" class="btn o" onclick="togglePw(['pw','pw2'])">👁 Afficher / masquer le mot de passe</button><br><br>
-  <button class="btn" onclick="login()">Se connecter</button><br><br>
-  <button type="button" class="btn o" onclick="viewForgot()">Mot de passe oublié ?</button><br><br>
-  <hr style="border:0;border-top:1px solid var(--bd)"><p class="mut">Nouveau ? Retapez le mot de passe pour vérifier qu’il est identique.</p>
-  <label>Confirmer le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" oninput="chkPw()">
-  <p id="pwm" class="mut"></p>
-  <button class="btn o" onclick="signup()">Créer un compte</button></div>`;msg=null}
+  ${prem?`<button class="btn" onclick="signup()">Créer mon compte</button>`:`<button class="btn" onclick="login()">Se connecter</button><br><br><button type="button" class="btn o" onclick="viewForgot()">Mot de passe oublié ?</button>`}</div>`;msg=null}
 function viewForgot(){$('hn').textContent='Mot de passe oublié';
   $('v').innerHTML=`${bm()}<div class="card"><h2>Récupérer mon compte</h2>
   <p class="mut">Saisissez l’e-mail de votre compte. Vous recevrez un lien pour choisir un nouveau mot de passe.</p>
@@ -137,16 +152,20 @@ async function signup(){
 
 /* ---------- Inscription de l'établissement ---------- */
 function viewOnboard(){$('hn').textContent='Bienvenue';
-  $('v').innerHTML=`${bm()}<div class="card"><h2>Inscrivez votre établissement</h2>
+  const r=AU.role,dirOnly=r==='directeur',codeOnly=r&&r!=='directeur';
+  const lab={enseignant:['Code d’invitation reçu de la direction','Rejoindre mon établissement'],parent:['Code famille reçu de l’école','Valider mon code'],eleve:['Code élève reçu de l’école','Valider mon code']}[r]||['Code reçu de la direction','Rejoindre mon établissement'];
+  $('nv').innerHTML='';
+  $('v').innerHTML=`${bm()}<div class="row" style="margin-bottom:8px"><button class="btn o" style="width:auto" onclick="logout()">Se déconnecter</button></div>${codeOnly?'':`<div class="card"><h2>Inscrivez votre établissement</h2>
   <label>Nom de l’établissement</label><input id="on">
   <label>Type</label><select id="ot"><option value="ecole">École</option><option value="college">Collège</option><option value="lycee">Lycée</option><option value="universite">Université</option></select>
   <label>Ville</label><input id="ov"><label>Contact (téléphone)</label><input id="oc">
   <label>Votre nom</label><input id="od"><label>Votre prénom</label><input id="op">
-  <button class="btn" onclick="onboard()">Créer mon établissement</button></div>
-  <div class="card"><h2>J’ai un code d’invitation</h2><label>Code reçu de la direction</label><input id="jc">
+  <button class="btn" onclick="onboard()">Créer mon établissement</button></div>`}
+  ${dirOnly?'':`<div class="card"><h2>${codeOnly?'Votre code':'J’ai un code d’invitation'}</h2><label>${lab[0]}</label><input id="jc" autocapitalize="characters">
   <label>Votre nom</label><input id="jn"><label>Votre prénom</label><input id="jp">
-  <button class="btn o" onclick="joinCode()">Rejoindre mon établissement</button></div>`;msg=null}
+  <button class="btn ${codeOnly?'':'o'}" onclick="joinCode()">${lab[1]}</button></div>`}`;msg=null}
 async function joinCode(){
+  if(!val('jc')||!val('jn')||!val('jp')){say('Saisissez le code, votre nom et votre prénom.',1);return viewOnboard()}
   const{error}=await sb.rpc('rejoindre_etablissement',{p_code:val('jc'),p_nom:val('jn'),p_prenom:val('jp')});
   if(error){say('Erreur : '+error.message,1);return viewOnboard()}msg=null;load()}
 async function onboard(){
@@ -189,10 +208,15 @@ async function viewHomeEns(){
 
 /* ---------- Tableau de bord élève / parent ---------- */
 let FA={k:'',p:''};
+async function ajoutEnfant(){
+  const c=val('ac');if(!c){say('Saisissez le code reçu de l’école.',1);return viewHomeFamille()}
+  const{error}=await sb.rpc('ajouter_enfant',{p_code:c});
+  say(error?'Erreur : '+error.message:'Enfant ajouté à votre compte.',!!error);viewHomeFamille()}
+const carteCode=()=>P.role==='parent'?`<div class="card"><b>Ajouter un enfant</b><label>Code famille reçu de l’école</label><input id="ac" autocapitalize="characters"><button class="btn o" onclick="ajoutEnfant()">Ajouter</button></div>`:'';
 async function viewHomeFamille(){
   const{data:lk}=await sb.from('liens_eleves').select('eleve_id,lien,eleves(id,nom,prenom,matricule)');
   const K=(lk||[]).map(x=>x.eleves).filter(Boolean);
-  if(!K.length){$('v').innerHTML=`${bm()}<h2>Bienvenue ${esc(P.prenom)}</h2><div class="card"><span class="mut">Votre compte n’est pas encore relié à un élève. Contactez la direction de l’établissement.</span></div>`;msg=null;return}
+  if(!K.length){$('v').innerHTML=`${bm()}<h2>Bienvenue ${esc(P.prenom)}</h2><div class="card"><span class="mut">Votre compte n’est pas encore relié à un élève. Saisissez le code reçu de l’école, ou contactez la direction.</span></div>${carteCode()}`;msg=null;return}
   if(!K.find(x=>x.id==FA.k))FA.k=K[0].id;
   const kid=K.find(x=>x.id==FA.k);
   const[pe,ins,pr,so,mm]=await Promise.all([
@@ -225,7 +249,7 @@ async function viewHomeFamille(){
   <div class="card kpi"><b>${fmt(pa)}</b><span>Déjà payé sur ${fmt(du)}</span></div></div>
   <div class="card"><b>Notes</b>${PE.length?`<label>Période</label><select onchange="FA.p=this.value;viewHomeFamille()">${opt(PE,'id','libelle',FA.p)}</select>`:''}
   ${rows.map(r=>`<div class="row"><span>${esc(r.nom)} <small>(coef. ${r.coef})</small></span><b>${r.v==null?'—':r.v.toFixed(2)}</b></div>`).join('')||'<br><span class="mut">Aucune note pour le moment.</span>'}</div>
-  <div class="card"><b>Dernières absences et retards</b>${dern.map(x=>`<div class="row"><span>${new Date(x.appels.date_appel).toLocaleDateString('fr-FR')}</span><span class="tag">${x.statut==='absent'?'absent':'retard'}</span></div>`).join('')||'<br><span class="mut">Aucune absence enregistrée.</span>'}</div>`;msg=null}
+  <div class="card"><b>Dernières absences et retards</b>${dern.map(x=>`<div class="row"><span>${new Date(x.appels.date_appel).toLocaleDateString('fr-FR')}</span><span class="tag">${x.statut==='absent'?'absent':'retard'}</span></div>`).join('')||'<br><span class="mut">Aucune absence enregistrée.</span>'}</div>${carteCode()}`;msg=null}
 
 /* ---------- Tableau de bord plateforme (compteurs seulement, aucun dossier d'élève) ---------- */
 async function viewHomePlateforme(){
@@ -276,11 +300,11 @@ async function equipe(){
   if(a.error)a=await sb.from('profils').select('id,nom,prenom,role').order('nom');
   const lk=await sb.from('liens_eleves').select('lien,profils(nom,prenom),eleves(nom,prenom,matricule)');
   const PA=(a.data||[]).filter(x=>x.role==='parent');
-  const b=await sb.from('invitations').select('*').eq('utilise',false);
+  const b=await sb.from('invitations').select('*, eleves(nom,prenom)').eq('utilise',false);
   $('eq').innerHTML=`<h2>Équipe</h2><div class="card">${(a.data||[]).map(x=>`<div class="row"><div>${esc(x.prenom)} ${esc(x.nom)}${x.matricule?'<br><small>'+esc(x.matricule)+'</small>':''}</div><span class="tag">${esc(x.role)}</span></div>`).join('')}</div>
   <div class="card"><b>Inviter un collègue</b><label>Rôle</label><select id="ir"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option></select>
   <button class="btn o" onclick="invite()">Générer un code</button>
-  ${(b.data||[]).map(x=>`<div class="row"><span><b>${esc(x.code)}</b></span><span class="tag">${esc(x.role)}</span></div>`).join('')}
+  ${(b.data||[]).map(x=>`<div class="row"><span><b>${esc(x.code)}</b>${x.eleves?'<br><small>'+esc(nm(x.eleves))+'</small>':''}</span><span class="tag">${esc(x.role)}</span></div>`).join('')}
   <p class="mut">Le collègue crée son compte dans l’application, puis choisit « J’ai un code d’invitation ».</p></div>
   <div class="card"><b>Créer un compte directement</b><p class="mut">Vous créez le compte, la personne se connecte avec l’e-mail et le mot de passe que vous lui donnez.</p>
   <label>Rôle</label><select id="xr" onchange="togFam()"><option value="enseignant">Enseignant</option><option value="comptable">Comptable</option><option value="scolarite_univ">Scolarité université</option><option value="parent">Parent d’élève</option><option value="eleve">Élève</option><option value="direction">Direction (administrateur)</option></select>
@@ -310,7 +334,7 @@ async function creerCompte(){
   let kid=null;
   if(fam){const{data:el}=await sb.from('eleves').select('id,matricule').eq('matricule',val('xm').toUpperCase()).maybeSingle();
     if(!el){say('Aucun élève avec ce matricule : vérifiez-le dans l’onglet Élèves.',1);return viewClasses()}kid=el}
-  const{data:inv,error:e1}=await sb.from('invitations').insert({etablissement_id:E.id,role:r==='direction'?'enseignant':r}).select('code').single();
+  const{data:inv,error:e1}=await sb.from('invitations').insert({etablissement_id:E.id,role:r==='direction'?'enseignant':r,eleve_id:fam?kid.id:null}).select('code').single();
   if(e1){say('Erreur : '+e1.message,1);return viewClasses()}
   const c2=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'sb-tmp-creation'}});
   const{data:s2,error:e2}=await c2.auth.signUp({email:em,password:pw});
@@ -319,8 +343,6 @@ async function creerCompte(){
   const{error:e3}=await c2.rpc('rejoindre_etablissement',{p_code:inv.code,p_nom:nom,p_prenom:pre});
   if(e3){say('Erreur : '+e3.message,1);return viewClasses()}
   if(fam){
-    const{error:e5}=await sb.from('liens_eleves').insert({etablissement_id:E.id,profil_id:s2.user.id,eleve_id:kid.id,lien:r});
-    if(e5){say('Compte créé, mais le lien avec l’élève a échoué : '+e5.message+' Utilisez « Relier un parent ».',1);return viewClasses()}
     say('Compte '+(r==='parent'?'parent':'élève')+' créé pour '+pre+' '+nom+', relié à l’élève '+kid.matricule+'. Donnez-lui son e-mail et son mot de passe provisoire.');return viewClasses()}
   const mat=await nextMat('profils',nom,pre,val('xd'),await anneeCourante());
   const upd=r==='direction'?{role:'direction',matricule:mat}:{matricule:mat};
@@ -347,12 +369,15 @@ async function viewEleves(){
   const L=e.data||[],C=(c.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante);
   $('v').innerHTML=`${bm()}<h2>Élèves (${L.length})</h2><div class="card">
   ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.matricule)}${x.tuteur_nom?' · '+esc(x.tuteur_nom):''}</small></div>
-  <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
+  <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>${dir()?`<div class="row"><small>Codes famille</small><span><button class="btn o" style="width:auto" onclick="genCode('${x.id}','parent')">Parent</button> <button class="btn o" style="width:auto" onclick="genCode('${x.id}','eleve')">Élève</button></span></div>`:''}`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
   ${dir()?`<div class="card"><h2>Ajouter un élève</h2>
   <label>Matricule (laisser vide : généré automatiquement)</label><input id="em" placeholder="ex. DIAMA102627001"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
   <label>Date de naissance (sert au matricule)</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
   <label>Classe (année courante)</label><select id="ec">${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}" data-al="${esc(x.annees_scolaires.libelle)}">${esc(x.nom)}</option>`).join('')}</select>
   <button class="btn" onclick="addEleve()">Enregistrer l’élève</button></div>`:''}`;msg=null}
+async function genCode(id,role){
+  const{data,error}=await sb.from('invitations').insert({etablissement_id:E.id,role,eleve_id:id}).select('code').single();
+  say(error?'Erreur : '+error.message:'Code '+(role==='parent'?'parent':'élève')+' : '+data.code+' (usage unique, valable 30 jours). Donnez-le à la famille.',!!error);viewEleves()}
 async function addEleve(){
   const o=$('ec').selectedOptions[0];
   if(!o){say('Créez d’abord une classe dans l’année courante.',1);return viewEleves()}
@@ -577,7 +602,7 @@ function viewMe(){$('v').innerHTML=`<h2>Mon compte</h2><div class="card">
   <div class="row"><span>Établissement</span><span>${esc(E.nom)}</span></div>
   <div class="row"><span>Devise</span><span>${esc(E.devise)}</span></div></div>
   <button class="btn o" onclick="logout()">Se déconnecter</button>`}
-async function logout(){await sb.auth.signOut();U=P=E=null;msg=null;load()}
+async function logout(){await sb.auth.signOut();U=P=E=null;msg=null;AU={role:'',mode:'login'};load()}
 init();
 </script>
 </body>
