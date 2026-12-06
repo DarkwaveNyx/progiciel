@@ -76,6 +76,7 @@ async function load(){
 const ALL=[['home','Accueil','🏠'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
 const ROLES={enseignant:['home','ho','pd','el','no','ap','cl'],eleve:['home','ho','pd','cl'],parent:['home','ho','pd','cl'],admin_plateforme:['home','cl'],comptable:['home','el','fr','cl'],scolarite_univ:['home','el','ho','pd','cl']};
 function go(t){
+  ED={k:'',id:''};
   const T=ALL.filter(x=>!ROLES[P.role]||ROLES[P.role].includes(x[0]));
   if(!T.find(x=>x[0]==t))t=T[0][0];tab=t;
   $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${x[2]}</span>${x[1]}</button>`).join('');
@@ -273,15 +274,22 @@ async function viewClasses(){
     sb.from('classes').select('*, niveaux(libelle), annees_scolaires(libelle)').order('nom')]);
   const A=a.data||[],N=n.data||[],C=c.data||[];
   const f=dir()?(h=>h):()=>'';const fam=(P.role==='parent'||P.role==='eleve'||P.role==='admin_plateforme');
-  $('v').innerHTML=`${bm()}${fam?'':`<h2>Année scolaire</h2><div class="card">
-  ${A.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${x.courante?'<span class="tag">courante</span>':(dir()?`<button class="btn o" style="width:auto" onclick="setCourante('${x.id}')">Rendre courante</button>`:'')}</div>`).join('')||'<span class="mut">Aucune année.</span>'}
+  let edC='';
+  if(dir()&&ED.k==='classe'){const c0=C.find(x=>x.id===ED.id);
+    if(c0){const{count:nb}=await sb.from('inscriptions_eleves').select('id',{count:'exact',head:true}).eq('classe_id',c0.id);
+      edC=`<div class="card" style="border-color:var(--ac)"><b>Modifier la classe</b><label>Nom</label><input id="kn" value="${esc(c0.nom)}">
+      <label>Niveau</label><select id="kv">${opt(N,'id','libelle',c0.niveau_id)}</select>
+      <label>Année${nb?' (non modifiable : la classe contient des élèves)':''}</label><select id="ka" ${nb?'disabled':''}>${opt(A,'id','libelle',c0.annee_id)}</select>
+      <button class="btn" onclick="saveClasse('${c0.id}',${nb||0})">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewClasses()">Annuler</button></div>`}}
+  $('v').innerHTML=`${bm()}${edC}${fam?'':`<h2>Année scolaire</h2><div class="card">
+  ${A.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${x.courante?'<span class="tag">courante</span>':(dir()?`<button class="btn o" style="width:auto" onclick="setCourante('${x.id}')">Rendre courante</button>`:'')}${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renom('annees_scolaires','${x.id}','${encodeURIComponent(x.libelle)}')">✏️</button> <button class="btn o" style="width:auto" onclick="supp('annees_scolaires','${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucune année.</span>'}
   ${f(`<br><label>Libellé (ex. 2026-2027)</label><input id="al"><label>Début</label><input id="ad" type="date"><label>Fin</label><input id="af" type="date">
   <button class="btn" onclick="addAnnee()">Ajouter et définir comme courante</button>`)}</div>
   <h2>Niveaux</h2><div class="card">
-  ${N.map(x=>`<div class="row"><span>${esc(x.libelle)}</span></div>`).join('')||'<span class="mut">Aucun niveau.</span>'}
+  ${N.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renom('niveaux','${x.id}','${encodeURIComponent(x.libelle)}')">✏️</button> <button class="btn o" style="width:auto" onclick="supp('niveaux','${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucun niveau.</span>'}
   ${f(`<br><label>Nouveau niveau (ex. 7e année, Licence 1)</label><input id="nl"><button class="btn o" onclick="addNiveau()">Ajouter le niveau</button>`)}</div>
   <h2>Classes</h2><div class="card">
-  ${C.map(x=>`<div class="row"><span>${esc(x.nom)}</span><small>${esc(x.niveaux?.libelle)} · ${esc(x.annees_scolaires?.libelle)}</small></div>`).join('')||'<span class="mut">Aucune classe.</span>'}
+  ${C.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.niveaux?.libelle)} · ${esc(x.annees_scolaires?.libelle)}</small></div>${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'classe',id:'${x.id}'};viewClasses()">✏️</button> <button class="btn o" style="width:auto" onclick="delClasse('${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucune classe.</span>'}
   ${f(`<br><label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${N.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
   <label>Année</label><select id="ca">${opt(A,'id','libelle',(A.find(x=>x.courante)||{}).id)}</select>
   <button class="btn o" onclick="addClasse()">Ajouter la classe</button>`)}</div>`}
@@ -290,6 +298,22 @@ async function viewClasses(){
   <label>Confirmer</label><input id="c2" type="password" autocomplete="new-password">
   <button type="button" class="btn o" onclick="togglePw(['c1','c2'])">👁 Afficher / masquer</button><br><br>
   <button class="btn" onclick="changePw()">Modifier</button></div><div id="eq"></div>`;msg=null;if(dir())equipe()}
+let ED={k:'',id:''};
+const FKMSG='Impossible : cet élément est encore utilisé (classes, élèves, périodes ou frais). Videz-le ou déplacez son contenu d’abord.';
+function renom(table,id,enc){const v=prompt('Nouveau nom :',decodeURIComponent(enc));if(v===null)return;
+  if(!v.trim()){say('Le nom ne peut pas être vide.',1);return viewClasses()}
+  run(sb.from(table).update({libelle:v.trim()}).eq('id',id),'Modifié.',viewClasses)}
+async function supp(table,id){if(!confirm('Supprimer définitivement ?'))return;
+  const{error}=await sb.from(table).delete().eq('id',id);
+  say(error?(error.code==='23503'?FKMSG:'Erreur : '+error.message):'Supprimé.',!!error);viewClasses()}
+async function saveClasse(id,nb){
+  const nom=val('kn');if(!nom){say('Le nom de la classe est obligatoire.',1);return viewClasses()}
+  const u={nom,niveau_id:$('kv').value};if(!nb)u.annee_id=$('ka').value;
+  const{error}=await sb.from('classes').update(u).eq('id',id);
+  if(!error)ED={k:'',id:''};say(error?'Erreur : '+error.message:'Classe modifiée.',!!error);viewClasses()}
+async function delClasse(id){if(!confirm('Supprimer cette classe ? Ses matières et son emploi du temps seront supprimés aussi.'))return;
+  const{error}=await sb.rpc('supprimer_classe',{p_id:id});
+  say(error?error.message:'Classe supprimée.',!!error);viewClasses()}
 async function changePw(){const a=$('c1').value,b=$('c2').value;
   if(a.length<8){say('Mot de passe trop court : 8 caractères minimum.',1);return viewClasses()}
   if(a!==b){say('Les deux mots de passe sont différents.',1);return viewClasses()}
@@ -366,17 +390,44 @@ function addClasse(){run(sb.from('classes').insert({etablissement_id:E.id,nom:va
 /* ---------- Élèves ---------- */
 async function viewEleves(){
   const[e,c]=await Promise.all([
-    sb.from('eleves').select('*, inscriptions_eleves(classes(nom))').order('nom'),
+    sb.from('eleves').select('*, inscriptions_eleves(classe_id,classes(nom))').order('nom'),
     sb.from('classes').select('id,nom,annee_id, annees_scolaires(courante,libelle)').order('nom')]);
   const L=e.data||[],C=(c.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante);
-  $('v').innerHTML=`${bm()}<h2>Élèves (${L.length})</h2><div class="card">
+  let edE='';
+  if(dir()&&ED.k==='eleve'){const e0=L.find(x=>x.id===ED.id);
+    if(e0){const cc=e0.inscriptions_eleves?.[0]?.classe_id||'';
+      edE=`<div class="card" style="border-color:var(--ac)"><b>Modifier la fiche</b><br><small>Matricule ${esc(e0.matricule)} (ne change jamais)</small>
+      <label>Nom</label><input id="qn" value="${esc(e0.nom)}"><label>Prénom</label><input id="qp" value="${esc(e0.prenom)}">
+      <label>Date de naissance</label><input id="qd" type="date" value="${esc(e0.date_naissance||'')}">
+      <label>Tuteur</label><input id="qt" value="${esc(e0.tuteur_nom||'')}"><label>Téléphone du tuteur</label><input id="qtl" type="tel" value="${esc(e0.tuteur_telephone||'')}">
+      <label>Classe</label><select id="qc">${cc&&!C.find(x=>x.id===cc)?`<option value="">${esc(e0.inscriptions_eleves[0].classes?.nom||'classe actuelle')} (inchangée)</option>`:''}${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}" ${x.id===cc?'selected':''}>${esc(x.nom)}</option>`).join('')}</select>
+      <button class="btn" onclick="saveEleve('${e0.id}','${cc}')">Enregistrer</button><br><br>
+      <button class="btn o" onclick="ED={k:'',id:''};viewEleves()">Annuler</button><br><br>
+      <button class="btn o" style="color:#c0392b" onclick="delEleve('${e0.id}')">Supprimer cet élève</button></div>`}}
+  $('v').innerHTML=`${bm()}${edE}<h2>Élèves (${L.length})</h2><div class="card">
   ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.matricule)}${x.tuteur_nom?' · '+esc(x.tuteur_nom):''}</small></div>
-  <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>${dir()?`<div class="row"><small>Codes famille</small><span><button class="btn o" style="width:auto" onclick="genCode('${x.id}','parent')">Parent</button> <button class="btn o" style="width:auto" onclick="genCode('${x.id}','eleve')">Élève</button></span></div>`:''}`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
+  <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>${dir()?`<div class="row"><small>Codes famille</small><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="genCode('${x.id}','parent')">Parent</button> <button class="btn o" style="width:auto" onclick="genCode('${x.id}','eleve')">Élève</button> <button class="btn o" style="width:auto" onclick="ED={k:'eleve',id:'${x.id}'};viewEleves();scrollTo(0,0)">✏️</button></span></div>`:''}`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
   ${dir()?`<div class="card"><h2>Ajouter un élève</h2>
   <label>Matricule (laisser vide : généré automatiquement)</label><input id="em" placeholder="ex. DIAMA102627001"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
   <label>Date de naissance (sert au matricule)</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
   <label>Classe (année courante)</label><select id="ec">${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}" data-al="${esc(x.annees_scolaires.libelle)}">${esc(x.nom)}</option>`).join('')}</select>
   <button class="btn" onclick="addEleve()">Enregistrer l’élève</button></div>`:''}`;msg=null}
+async function saveEleve(id,oldC){
+  const nom=val('qn'),pre=val('qp');if(!nom||!pre){say('Nom et prénom obligatoires.',1);return viewEleves()}
+  const nc=$('qc').value,chg=nc&&nc!==oldC;
+  if(chg){const[n1,n2]=await Promise.all([sb.from('notes').select('id',{count:'exact',head:true}).eq('eleve_id',id),sb.from('presences').select('id',{count:'exact',head:true}).eq('eleve_id',id)]);
+    if((n1.count||0)+(n2.count||0)>0){say('Changement de classe impossible : cet élève a déjà des notes ou des présences dans sa classe actuelle.',1);return viewEleves()}}
+  const{error}=await sb.from('eleves').update({nom,prenom:pre,date_naissance:val('qd')||null,tuteur_nom:val('qt'),tuteur_telephone:val('qtl')}).eq('id',id);
+  if(error){say(/personne_unique/.test(error.message)?'Un autre élève a déjà ce nom, ce prénom et cette date de naissance.':'Erreur : '+error.message,1);return viewEleves()}
+  if(chg){const o=$('qc').selectedOptions[0];
+    const r=oldC?await sb.from('inscriptions_eleves').update({classe_id:nc,annee_id:o.dataset.a}).eq('eleve_id',id).eq('classe_id',oldC)
+      :await sb.from('inscriptions_eleves').insert({etablissement_id:E.id,eleve_id:id,classe_id:nc,annee_id:o.dataset.a});
+    if(r.error){say('Fiche modifiée, mais la classe n’a pas changé : '+r.error.message,1);return viewEleves()}}
+  ED={k:'',id:''};say('Fiche modifiée.');viewEleves()}
+async function delEleve(id){
+  if(!confirm('Supprimer définitivement cet élève ? Cette action est irréversible.'))return;
+  const{error}=await sb.rpc('supprimer_eleve',{p_id:id});
+  if(!error)ED={k:'',id:''};say(error?error.message:'Élève supprimé.',!!error);viewEleves()}
 async function genCode(id,role){
   const{data,error}=await sb.from('invitations').insert({etablissement_id:E.id,role,eleve_id:id}).select('code').single();
   say(error?'Erreur : '+error.message:'Code '+(role==='parent'?'parent':'élève')+' : '+data.code+' (usage unique, valable 30 jours). Donnez-le à la famille.',!!error);viewEleves()}
