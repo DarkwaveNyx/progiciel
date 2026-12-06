@@ -73,7 +73,7 @@ async function load(){
   const{data:e}=await sb.from('etablissements').select('*').eq('id',P.etablissement_id).single();E=e;
   $('hn').textContent=E.nom;go(tab);
 }
-const ALL=[['home','Accueil','🏠'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
+const ALL=[['home','Accueil','🏠'],['cs','Classes','🏫'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
 const ROLES={enseignant:['home','ho','pd','el','no','ap','cl'],eleve:['home','ho','pd','cl'],parent:['home','ho','pd','cl'],admin_plateforme:['home','cl'],comptable:['home','el','fr','cl'],scolarite_univ:['home','el','ho','pd','cl']};
 function go(t){
   ED={k:'',id:''};
@@ -81,7 +81,7 @@ function go(t){
   if(!T.find(x=>x[0]==t))t=T[0][0];tab=t;
   $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${x[2]}</span>${x[1]}</button>`).join('');
   $('v').innerHTML='Chargement…';
-  ({home:viewHome,el:viewEleves,no:viewNotes,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
+  ({home:viewHome,cs:viewClassesTab,el:viewEleves,no:viewNotes,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
 }
 
 /* ---------- Accueil du site : choix du profil ---------- */
@@ -187,7 +187,7 @@ async function viewHomeDir(){
   const{data:t}=await sb.from('tableau_bord').select('*').eq('etablissement_id',E.id).maybeSingle();
   const{data:a}=await sb.from('annees_scolaires').select('id').eq('courante',true);
   const x=t||{};
-  $('v').innerHTML=`${bm()}<h2>Tableau de bord</h2>${(a&&a.length)?'':'<div class="msg">Première étape : onglet Réglages, créez l’année scolaire, un niveau et une classe.</div>'}
+  $('v').innerHTML=`${bm()}<h2>Tableau de bord</h2>${(a&&a.length)?'':'<div class="msg">Première étape : onglet Réglages, créez l’année scolaire et un niveau. Puis onglet Classes, créez une classe.</div>'}
   <div class="grid"><div class="card kpi"><b>${x.effectif_eleves??0}</b><span>Élèves inscrits</span></div>
   <div class="card kpi"><b>${x.taux_presence_pct??'—'}${x.taux_presence_pct!=null?' %':''}</b><span>Taux de présence</span></div>
   <div class="card kpi"><b>${fmt(x.total_encaisse)}</b><span>Total encaissé</span></div>
@@ -288,17 +288,14 @@ async function viewClasses(){
   <h2>Niveaux</h2><div class="card">
   ${N.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renom('niveaux','${x.id}','${encodeURIComponent(x.libelle)}')">✏️</button> <button class="btn o" style="width:auto" onclick="supp('niveaux','${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucun niveau.</span>'}
   ${f(`<br><label>Nouveau niveau (ex. 7e année, Licence 1)</label><input id="nl"><button class="btn o" onclick="addNiveau()">Ajouter le niveau</button>`)}</div>
-  <h2>Classes</h2><div class="card">
-  ${C.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.niveaux?.libelle)} · ${esc(x.annees_scolaires?.libelle)}</small></div>${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'classe',id:'${x.id}'};viewClasses()">✏️</button> <button class="btn o" style="width:auto" onclick="delClasse('${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucune classe.</span>'}
-  ${f(`<br><label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${N.map(x=>`<option value="${x.id}">${esc(x.libelle)}</option>`).join('')}</select>
-  <label>Année</label><select id="ca">${opt(A,'id','libelle',(A.find(x=>x.courante)||{}).id)}</select>
-  <button class="btn o" onclick="addClasse()">Ajouter la classe</button>`)}</div>`}
+`}
   <div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div class="card"><b>Changer mon mot de passe</b>
   <label>Nouveau mot de passe (8 caractères minimum)</label><input id="c1" type="password" autocomplete="new-password">
   <label>Confirmer</label><input id="c2" type="password" autocomplete="new-password">
   <button type="button" class="btn o" onclick="togglePw(['c1','c2'])">👁 Afficher / masquer</button><br><br>
   <button class="btn" onclick="changePw()">Modifier</button></div><div id="eq"></div>`;msg=null;if(dir())equipe()}
 let ED={k:'',id:''};
+const rafC=()=>tab==='cs'?viewClassesTab():viewClasses();
 const FKMSG='Impossible : cet élément est encore utilisé (classes, élèves, périodes ou frais). Videz-le ou déplacez son contenu d’abord.';
 function renom(table,id,enc){const v=prompt('Nouveau nom :',decodeURIComponent(enc));if(v===null)return;
   if(!v.trim()){say('Le nom ne peut pas être vide.',1);return viewClasses()}
@@ -307,13 +304,13 @@ async function supp(table,id){if(!confirm('Supprimer définitivement ?'))return;
   const{error}=await sb.from(table).delete().eq('id',id);
   say(error?(error.code==='23503'?FKMSG:'Erreur : '+error.message):'Supprimé.',!!error);viewClasses()}
 async function saveClasse(id,nb){
-  const nom=val('kn');if(!nom){say('Le nom de la classe est obligatoire.',1);return viewClasses()}
+  const nom=val('kn');if(!nom){say('Le nom de la classe est obligatoire.',1);return rafC()}
   const u={nom,niveau_id:$('kv').value};if(!nb)u.annee_id=$('ka').value;
   const{error}=await sb.from('classes').update(u).eq('id',id);
-  if(!error)ED={k:'',id:''};say(error?'Erreur : '+error.message:'Classe modifiée.',!!error);viewClasses()}
+  if(!error)ED={k:'',id:''};say(error?'Erreur : '+error.message:'Classe modifiée.',!!error);rafC()}
 async function delClasse(id){if(!confirm('Supprimer cette classe ? Ses matières et son emploi du temps seront supprimés aussi.'))return;
   const{error}=await sb.rpc('supprimer_classe',{p_id:id});
-  say(error?error.message:'Classe supprimée.',!!error);viewClasses()}
+  say(error?error.message:'Classe supprimée.',!!error);rafC()}
 async function changePw(){const a=$('c1').value,b=$('c2').value;
   if(a.length<8){say('Mot de passe trop court : 8 caractères minimum.',1);return viewClasses()}
   if(a!==b){say('Les deux mots de passe sont différents.',1);return viewClasses()}
@@ -385,7 +382,31 @@ async function setCourante(id){
   if(r1.error){say('Erreur : '+r1.error.message,1);return viewClasses()}
   run(sb.from('annees_scolaires').update({courante:true}).eq('id',id),'Année courante modifiée.',viewClasses)}
 function addNiveau(){run(sb.from('niveaux').insert({etablissement_id:E.id,libelle:val('nl')}),'Niveau ajouté.',viewClasses)}
-function addClasse(){run(sb.from('classes').insert({etablissement_id:E.id,nom:val('cn'),niveau_id:$('cv').value,annee_id:$('ca').value}),'Classe ajoutée.',viewClasses)}
+function addClasse(){if(!val('cn')){say('Donnez un nom à la classe.',1);return rafC()}
+  run(sb.from('classes').insert({etablissement_id:E.id,nom:val('cn'),niveau_id:$('cv').value,annee_id:$('ca').value}),'Classe ajoutée.',rafC)}
+
+/* ---------- Onglet Classes ---------- */
+async function viewClassesTab(){
+  const[a,n,c,i]=await Promise.all([
+    sb.from('annees_scolaires').select('*').order('debut',{ascending:false}),
+    sb.from('niveaux').select('*').order('libelle'),
+    sb.from('classes').select('*, niveaux(libelle), annees_scolaires(libelle,courante)').order('nom'),
+    sb.from('inscriptions_eleves').select('classe_id')]);
+  const A=a.data||[],N=n.data||[],C=c.data||[],eff={};(i.data||[]).forEach(x=>eff[x.classe_id]=(eff[x.classe_id]||0)+1);
+  let ed='';
+  if(ED.k==='classe'){const c0=C.find(x=>x.id===ED.id);
+    if(c0){const nb=eff[c0.id]||0;
+      ed=`<div class="card" style="border-color:var(--ac)"><b>Modifier la classe</b><label>Nom</label><input id="kn" value="${esc(c0.nom)}">
+      <label>Niveau</label><select id="kv">${opt(N,'id','libelle',c0.niveau_id)}</select>
+      <label>Année${nb?' (non modifiable : la classe contient des élèves)':''}</label><select id="ka" ${nb?'disabled':''}>${opt(A,'id','libelle',c0.annee_id)}</select>
+      <button class="btn" onclick="saveClasse('${c0.id}',${nb})">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewClassesTab()">Annuler</button></div>`}}
+  const grp=A.map(an=>({an,L:C.filter(x=>x.annee_id===an.id)})).filter(g=>g.L.length);
+  $('v').innerHTML=`${bm()}${ed}<h2>Classes (${C.length})</h2>
+  ${grp.map(g=>`<div class="card"><b>${esc(g.an.libelle)}</b>${g.an.courante?' <span class="tag">courante</span>':''}
+  ${g.L.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.niveaux?.libelle)} · ${eff[x.id]||0} élève(s)</small></div><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'classe',id:'${x.id}'};viewClassesTab();scrollTo(0,0)">✏️ Modifier</button> <button class="btn o" style="width:auto" onclick="delClasse('${x.id}')">🗑 Suppr.</button></span></div>`).join('')}</div>`).join('')||'<div class="card"><span class="mut">Aucune classe.</span></div>'}
+  <div class="card"><b>Ajouter une classe</b><br>${(A.length&&N.length)?`<label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${opt(N,'id','libelle')}</select>
+  <label>Année</label><select id="ca">${opt(A,'id','libelle',(A.find(x=>x.courante)||{}).id)}</select>
+  <button class="btn" onclick="addClasse()">Ajouter la classe</button>`:`<p class="mut">Créez d’abord une année scolaire et un niveau dans l’onglet Réglages.</p><button class="btn o" onclick="go('cl')">Aller aux Réglages</button>`}</div>`;msg=null}
 
 /* ---------- Élèves ---------- */
 async function viewEleves(){
@@ -433,7 +454,7 @@ async function genCode(id,role){
   say(error?'Erreur : '+error.message:'Code '+(role==='parent'?'parent':'élève')+' : '+data.code+' (usage unique, valable 30 jours). Donnez-le à la famille.',!!error);viewEleves()}
 async function addEleve(){
   const o=$('ec').selectedOptions[0];
-  if(!o){say('Créez d’abord une classe dans l’année courante.',1);return viewEleves()}
+  if(!o){say('Créez d’abord une classe dans l’année courante (onglet Classes).',1);return viewEleves()}
   if(!val('en')||!val('ep')){say('Nom et prénom obligatoires.',1);return viewEleves()}
   if(!val('em')&&!val('ed')){say('Saisissez la date de naissance pour générer le matricule (ou tapez un matricule).',1);return viewEleves()}
   if(val('ed')){const{data:d0}=await sb.from('eleves').select('matricule').ilike('nom',val('en')).ilike('prenom',val('ep')).eq('date_naissance',val('ed')).limit(1);
@@ -470,7 +491,7 @@ async function ctx(){const[a,c,p]=await Promise.all([
   return{an:a.data,cl:(c.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante),pe:p.data||[]}}
 async function elevesDe(cid){const{data}=await sb.from('inscriptions_eleves').select('eleves(id,nom,prenom)').eq('classe_id',cid);
   return(data||[]).map(x=>x.eleves).filter(Boolean).sort((a,b)=>a.nom.localeCompare(b.nom))}
-const noClasse='<div class="msg">Créez d’abord l’année courante et une classe (onglet Réglages).</div>';
+const noClasse='<div class="msg">Créez d’abord l’année courante (onglet Réglages), puis une classe (onglet Classes).</div>';
 
 /* ---------- Notes et classement ---------- */
 let NS={c:'',p:'',m:'',ev:''};
