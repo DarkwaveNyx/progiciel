@@ -331,6 +331,8 @@ async function relier(){
 async function creerCompte(){
   const nom=val('xn'),pre=val('xp'),em=val('xe'),pw=$('xw').value,r=$('xr').value,fam=(r==='parent'||r==='eleve');
   if(!nom||!pre||!em||pw.length<8||(!fam&&!val('xd'))||(fam&&!val('xm'))){say(fam?'Remplissez tous les champs, dont le matricule de l’élève (mot de passe : 8 caractères minimum).':'Remplissez tous les champs, dont la date de naissance (mot de passe : 8 caractères minimum).',1);return viewClasses()}
+  if(!fam){const{data:d1}=await sb.from('profils').select('matricule,role').ilike('nom',nom).ilike('prenom',pre).eq('date_naissance',val('xd')).limit(1);
+    if(d1&&d1.length){say('Cette personne a déjà un compte ('+d1[0].role+(d1[0].matricule?', matricule '+d1[0].matricule:'')+') : même nom, prénom et date de naissance. Aucun 2e compte n’a été créé.',1);return viewClasses()}}
   let kid=null;
   if(fam){const{data:el}=await sb.from('eleves').select('id,matricule').eq('matricule',val('xm').toUpperCase()).maybeSingle();
     if(!el){say('Aucun élève avec ce matricule : vérifiez-le dans l’onglet Élèves.',1);return viewClasses()}kid=el}
@@ -345,7 +347,7 @@ async function creerCompte(){
   if(fam){
     say('Compte '+(r==='parent'?'parent':'élève')+' créé pour '+pre+' '+nom+', relié à l’élève '+kid.matricule+'. Donnez-lui son e-mail et son mot de passe provisoire.');return viewClasses()}
   const mat=await nextMat('profils',nom,pre,val('xd'),await anneeCourante());
-  const upd=r==='direction'?{role:'direction',matricule:mat}:{matricule:mat};
+  const upd=r==='direction'?{role:'direction',matricule:mat,date_naissance:val('xd')}:{matricule:mat,date_naissance:val('xd')};
   const{error:e4}=await sb.from('profils').update(upd).eq('id',s2.user.id);
   if(e4){say('Compte créé, mais matricule/rôle non enregistrés : '+e4.message+' (lancez le script SQL de la colonne matricule).',1);return viewClasses()}
   say('Compte créé pour '+pre+' '+nom+' ('+r+'), matricule '+mat+'. Donnez-lui son e-mail et son mot de passe provisoire.');viewClasses()}
@@ -383,11 +385,14 @@ async function addEleve(){
   if(!o){say('Créez d’abord une classe dans l’année courante.',1);return viewEleves()}
   if(!val('en')||!val('ep')){say('Nom et prénom obligatoires.',1);return viewEleves()}
   if(!val('em')&&!val('ed')){say('Saisissez la date de naissance pour générer le matricule (ou tapez un matricule).',1);return viewEleves()}
+  if(val('ed')){const{data:d0}=await sb.from('eleves').select('matricule').ilike('nom',val('en')).ilike('prenom',val('ep')).eq('date_naissance',val('ed')).limit(1);
+    if(d0&&d0.length){say('Cet élève existe déjà (matricule '+d0[0].matricule+') : même nom, prénom et date de naissance. Il n’a pas été enregistré une 2e fois.',1);return viewEleves()}}
   let data,error;
   for(let k=0;k<3;k++){
     const mat=val('em')||await nextMat('eleves',val('en'),val('ep'),val('ed'),o.dataset.al);
     ({data,error}=await sb.from('eleves').insert({etablissement_id:E.id,matricule:mat,nom:val('en'),prenom:val('ep'),date_naissance:val('ed')||null,tuteur_nom:val('et'),tuteur_telephone:val('etl')}).select().single());
-    if(!error||error.code!=='23505'||val('em'))break}
+    if(!error||error.code!=='23505'||val('em')||/personne_unique/.test(error.message))break}
+  if(error&&/personne_unique/.test(error.message)){say('Cet élève existe déjà : même nom, prénom et date de naissance.',1);return viewEleves()}
   if(error){say('Erreur : '+error.message,1);return viewEleves()}
   run(sb.from('inscriptions_eleves').insert({etablissement_id:E.id,eleve_id:data.id,classe_id:o.value,annee_id:o.dataset.a}),'Élève enregistré.',viewEleves)}
 
