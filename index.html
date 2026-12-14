@@ -73,16 +73,16 @@ async function load(){
   const{data:e}=await sb.from('etablissements').select('*').eq('id',P.etablissement_id).single();E=e;
   $('hn').textContent=E.nom;go(tab);
 }
-const ALL=[['home','Accueil','🏠'],['cs','Classes','🏫'],['un','Structure','🏛️'],['et','Étudiants','🎓'],['el','Élèves','👥'],['no','Notes','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
-const ROLES={enseignant:['home','ho','pd','el','et','no','ap','cl'],eleve:['home','ho','pd','cl'],parent:['home','ho','pd','cl'],admin_plateforme:['home','cl'],comptable:['home','el','et','fr','cl'],scolarite_univ:['home','un','et','ho','pd','cl']};
+const ALL=[['home','Accueil','🏠'],['cs','Classes','🏫'],['un','Structure','🏛️'],['et','Étudiants','🎓'],['el','Élèves','👥'],['no','Notes','📝'],['nu','Notes UE','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
+const ROLES={enseignant:['home','ho','pd','el','et','no','nu','ap','cl'],eleve:['home','ho','pd','cl'],parent:['home','ho','pd','cl'],admin_plateforme:['home','cl'],comptable:['home','el','et','fr','cl'],scolarite_univ:['home','un','et','nu','ho','pd','cl']};
 function go(t){
   ED={k:'',id:''};
   const univ=E&&E.type==='universite';
-  const T=ALL.filter(x=>!ROLES[P.role]||ROLES[P.role].includes(x[0])).filter(x=>univ?!['cs','el','no','ap','fr'].includes(x[0]):!['un','et'].includes(x[0]));
+  const T=ALL.filter(x=>!ROLES[P.role]||ROLES[P.role].includes(x[0])).filter(x=>univ?!['cs','el','no','ap'].includes(x[0]):!['un','et','nu'].includes(x[0]));
   if(!T.find(x=>x[0]==t))t=T[0][0];tab=t;
   $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${x[2]}</span>${x[1]}</button>`).join('');
   $('v').innerHTML='Chargement…';
-  ({home:viewHome,cs:viewClassesTab,un:viewUniv,et:viewEtudiants,el:viewEleves,no:viewNotes,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
+  ({home:viewHome,cs:viewClassesTab,un:viewUniv,et:viewEtudiants,el:viewEleves,no:viewNotes,nu:viewNotesUE,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
 }
 
 /* ---------- Accueil du site : choix du profil ---------- */
@@ -189,12 +189,20 @@ async function viewHomeDir(){
   const{data:t}=await sb.from('tableau_bord').select('*').eq('etablissement_id',E.id).maybeSingle();
   const{data:a}=await sb.from('annees_scolaires').select('id').eq('courante',true);
   const x=t||{};
+  let mcl='';
+  if(P.role==='direction'&&a&&a.length){
+    const{data:pp}=await sb.from('periodes').select('id,libelle').eq('annee_id',a[0].id).order('ordre',{ascending:false}).limit(1);
+    const per=pp&&pp[0];
+    if(per){const[mp,cc]=await Promise.all([sb.from('moyennes_periode').select('classe_id,moyenne').eq('periode_id',per.id),sb.from('classes').select('id,nom').eq('annee_id',a[0].id).order('nom')]);
+      const R=(cc.data||[]).map(c=>{const v=(mp.data||[]).filter(m=>m.classe_id===c.id&&m.moyenne!=null).map(m=>+m.moyenne);return{nom:c.nom,n:v.length,moy:v.length?v.reduce((p,q)=>p+q,0)/v.length:null}}).filter(r=>r.n);
+      if(R.length)mcl=`<div class="card"><b>Moyennes par classe · ${esc(per.libelle)}</b>${R.map(r=>`<div class="row"><span>${esc(r.nom)} <small>(${r.n} élèves notés)</small></span><b>${r.moy.toFixed(2)}</b></div>`).join('')}</div>`}}
   $('v').innerHTML=`${bm()}<h2>Tableau de bord</h2>${(a&&a.length)?'':'<div class="msg">Première étape : onglet Réglages, créez l’année scolaire et un niveau. Puis onglet Classes, créez une classe.</div>'}
   <div class="grid"><div class="card kpi"><b>${x.effectif_eleves??0}</b><span>Élèves inscrits</span></div>
   <div class="card kpi"><b>${x.taux_presence_pct??'—'}${x.taux_presence_pct!=null?' %':''}</b><span>Taux de présence</span></div>
   <div class="card kpi"><b>${fmt(x.total_encaisse)}</b><span>Total encaissé</span></div>
   <div class="card kpi"><b>${fmt(x.total_impaye_eleves)}</b><span>Impayés</span></div>
   <div class="card kpi"><b>${abs}</b><span>Absents aujourd’hui</span></div></div>
+  ${mcl}
   ${P.role==='direction'?`<div class="card"><b>Accès rapide</b><br><br><button class="btn o" onclick="go('el')">Élèves</button> <button class="btn o" onclick="go('fr')">Frais</button> <button class="btn o" onclick="go('pd')">PDF</button> <button class="btn o" onclick="go('cl')">Équipe et comptes</button></div>`:''}`;msg=null}
 
 /* ---------- Tableau de bord enseignant ---------- */
@@ -216,6 +224,19 @@ async function ajoutEnfant(){
   const{error}=await sb.rpc('ajouter_enfant',{p_code:c});
   say(error?'Erreur : '+error.message:'Enfant ajouté à votre compte.',!!error);viewHomeFamille()}
 const carteCode=()=>P.role==='parent'?`<div class="card"><b>Ajouter un enfant</b><label>Code famille reçu de l’école</label><input id="ac" autocapitalize="characters"><button class="btn o" onclick="ajoutEnfant()">Ajouter</button></div>`:'';
+function bulletinFamille(){
+  const{kid,cl,rows,g,per}=FA.bul||{};if(!kid)return;
+  const mg=g?+g.moyenne:null,ap=mg==null?'—':mg>=16?'Excellent':mg>=14?'Très bien':mg>=12?'Bien':mg>=10?'Passable':'Insuffisant';
+  let d=document.getElementById('bul');if(!d){d=document.createElement('div');d.id='bul';document.body.appendChild(d)}
+  d.innerHTML=`<div class="c" style="text-align:center">${E.logo_url?`<img src="${esc(E.logo_url)}" alt="">`:''}<h2>${esc(E.nom)}</h2><b>BULLETIN DE NOTES</b><br>${esc(per)}</div>
+  <p><b>Élève :</b> ${esc(nm(kid))}<br><b>Classe :</b> ${esc(cl)}<br><b>Matricule :</b> ${esc(kid.matricule)}</p>
+  <table><tr><th>Matière</th><th class="c">Coef.</th><th class="c">Note /20</th></tr>
+  ${rows.map(r=>`<tr><td>${esc(r.nom)}</td><td class="c">${r.coef}</td><td class="c">${r.v==null?'—':r.v.toFixed(2)}</td></tr>`).join('')}
+  <tr><th colspan="2">Moyenne générale</th><th class="c">${mg==null?'—':mg.toFixed(2)}</th></tr></table>
+  <p><b>Rang :</b> ${g?g.rang:'—'}<br><b>Appréciation :</b> ${ap}</p>
+  <p class="mut" style="margin-top:30px">Document généré depuis l’espace famille. Le bulletin officiel est signé par la direction.</p>
+  <button class="btn nop" onclick="window.print()">Imprimer / Enregistrer en PDF</button><br>
+  <button class="btn nop" style="background:#ddd;color:#000" onclick="document.getElementById('bul').remove()">Fermer</button>`}
 async function viewHomeFamille(){
   const{data:lk}=await sb.from('liens_eleves').select('eleve_id,lien,eleves(id,nom,prenom,matricule)');
   const K=(lk||[]).map(x=>x.eleves).filter(Boolean);
@@ -242,6 +263,7 @@ async function viewHomeFamille(){
   const g=(mm.data||[]).find(r=>r.eleve_id==kid.id&&r.periode_id==FA.p);
   const PR=pr.data||[],nA=PR.filter(x=>x.statut==='absent').length,nR=PR.filter(x=>x.statut==='retard').length;
   const dern=PR.filter(x=>x.statut!=='present'&&x.appels).sort((a,b)=>b.appels.date_appel.localeCompare(a.appels.date_appel)).slice(0,5);
+  FA.bul={kid,cl:iv&&iv.classes?iv.classes.nom:'',rows,g,per:(PE.find(x=>x.id==FA.p)||{}).libelle||''};
   const S=so.data||[],du=S.reduce((a,x)=>a+(+x.du||0),0),pa=S.reduce((a,x)=>a+(+x.paye||0),0),re=S.reduce((a,x)=>a+(+x.reste||0),0);
   $('v').innerHTML=`${bm()}<h2>${P.role==='parent'?'Suivi de mon enfant':'Mon espace élève'}</h2>
   <div class="card">${K.length>1?`<label>Enfant</label><select onchange="FA.k=this.value;viewHomeFamille()">${opt(K,'id',x=>nm(x),FA.k)}</select>`:''}
@@ -251,7 +273,7 @@ async function viewHomeFamille(){
   <div class="card kpi"><b>${fmt(re)}</b><span>Reste à payer</span></div>
   <div class="card kpi"><b>${fmt(pa)}</b><span>Déjà payé sur ${fmt(du)}</span></div></div>
   <div class="card"><b>Notes</b>${PE.length?`<label>Période</label><select onchange="FA.p=this.value;viewHomeFamille()">${opt(PE,'id','libelle',FA.p)}</select>`:''}
-  ${rows.map(r=>`<div class="row"><span>${esc(r.nom)} <small>(coef. ${r.coef})</small></span><b>${r.v==null?'—':r.v.toFixed(2)}</b></div>`).join('')||'<br><span class="mut">Aucune note pour le moment.</span>'}</div>
+  ${rows.map(r=>`<div class="row"><span>${esc(r.nom)} <small>(coef. ${r.coef})</small></span><b>${r.v==null?'—':r.v.toFixed(2)}</b></div>`).join('')||'<br><span class="mut">Aucune note pour le moment.</span>'}${rows.some(r=>r.v!=null)?'<br><button class="btn o" onclick="bulletinFamille()">Imprimer le bulletin</button>':''}</div>
   <div class="card"><b>Dernières absences et retards</b>${dern.map(x=>`<div class="row"><span>${new Date(x.appels.date_appel).toLocaleDateString('fr-FR')}</span><span class="tag">${x.statut==='absent'?'absent':'retard'}</span></div>`).join('')||'<br><span class="mut">Aucune absence enregistrée.</span>'}</div>${carteCode()}`;msg=null}
 
 /* ---------- Tableau de bord plateforme (compteurs seulement, aucun dossier d'élève) ---------- */
@@ -464,27 +486,30 @@ async function viewHomeUniv(){
   ${peutU()?`<div class="card"><b>Accès rapide</b><br><br><button class="btn o" onclick="go('un')">Facultés et filières</button><br><br><button class="btn o" onclick="go('et')">Étudiants</button></div>`:''}`;msg=null}
 const btnsU=(t,id,nom)=>`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renomU('${t}','${id}','${encodeURIComponent(nom)}')">✏️</button> <button class="btn o" style="width:auto" onclick="suppU('${t}','${id}')">🗑</button></span>`;
 async function viewUniv(){
-  const[fa,de,fi,se,ue,nv,ac]=await Promise.all([sb.from('facultes').select('*').order('nom'),sb.from('departements').select('*').order('nom'),sb.from('filieres').select('*').order('nom'),
+  const[fa,de,fi,se,ue,nv,ac,en]=await Promise.all([sb.from('facultes').select('*').order('nom'),sb.from('departements').select('*').order('nom'),sb.from('filieres').select('*').order('nom'),
     sb.from('semestres_univ').select('*, filieres(nom), niveaux(libelle), annees_scolaires(libelle)').order('numero'),
     sb.from('unites_enseignement').select('*').order('code'),
     sb.from('niveaux').select('id,libelle').order('libelle'),
-    sb.from('annees_scolaires').select('id,libelle').eq('courante',true).maybeSingle()]);
-  const F=fa.data||[],D=de.data||[],I=fi.data||[],SE=se.data||[],UE=ue.data||[],NV=nv.data||[],AC=ac.data,m=peutU();
+    sb.from('annees_scolaires').select('id,libelle').eq('courante',true).maybeSingle(),
+    sb.from('profils').select('id,nom,prenom').eq('role','enseignant').order('nom')]);
+  const F=fa.data||[],D=de.data||[],I=fi.data||[],SE=se.data||[],UE=ue.data||[],NV=nv.data||[],AC=ac.data,EN=en.data||[],m=peutU();
   let edU='';
   if(m&&ED.k==='ue'){const u=UE.find(y=>y.id===ED.id);
     if(u)edU=`<div class="card" style="border-color:var(--ac)"><b>Modifier l’UE</b><label>Code</label><input id="ue_c" value="${esc(u.code)}"><label>Intitulé</label><input id="ue_i" value="${esc(u.intitule)}">
     <label>Crédits</label><input id="ue_cr" type="number" min="1" value="${u.credits}"><label>Coefficient</label><input id="ue_co" type="number" min="0" step="0.5" value="${u.coefficient}">
+    <label>Enseignant responsable</label><select id="ue_e"><option value="">— aucun —</option>${opt(EN,'id',x=>x.nom+' '+x.prenom,u.enseignant_id)}</select>
     <label><input type="checkbox" id="ue_o" ${u.obligatoire?'checked':''} style="width:auto;margin-right:8px">Obligatoire</label>
     <button class="btn" onclick="saveUE('${u.id}')">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewUniv()">Annuler</button></div>`}
   const sLab=s=>`${esc(s.filieres?.nom||'')} · ${esc(s.niveaux?.libelle||'')} · S${s.numero} · ${esc(s.annees_scolaires?.libelle||'')}`;
   const semH=`<h2>Semestres et UE</h2>`+(SE.map(s=>{const us=UE.filter(u=>u.semestre_id===s.id),cr=us.reduce((a,u)=>a+u.credits,0);
     return`<div class="card"><div class="row"><div><b>${sLab(s)}</b><br><small>${us.length} UE · ${cr} crédits</small></div>${m?`<button class="btn o" style="width:auto" onclick="delSem('${s.id}')">🗑</button>`:''}</div>
-    ${us.map(u=>`<div class="row" style="margin-left:8px"><div>${esc(u.code)} · ${esc(u.intitule)}<br><small>${u.credits} crédits · coef ${u.coefficient}${u.obligatoire?'':' · optionnelle'}</small></div>${m?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'ue',id:'${u.id}'};viewUniv();scrollTo(0,0)">✏️</button> <button class="btn o" style="width:auto" onclick="delUE('${u.id}')">🗑</button></span>`:''}</div>`).join('')||'<small class="mut">Aucune UE.</small>'}</div>`}).join('')||'<div class="card"><span class="mut">Aucun semestre pour le moment.</span></div>')+
+    ${us.map(u=>`<div class="row" style="margin-left:8px"><div>${esc(u.code)} · ${esc(u.intitule)}<br><small>${u.credits} crédits · coef ${u.coefficient}${u.obligatoire?'':' · optionnelle'} · ${(()=>{const t=EN.find(y=>y.id===u.enseignant_id);return t?esc(nm(t)):'<i>sans enseignant</i>'})()}</small></div>${m?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'ue',id:'${u.id}'};viewUniv();scrollTo(0,0)">✏️</button> <button class="btn o" style="width:auto" onclick="delUE('${u.id}')">🗑</button></span>`:''}</div>`).join('')||'<small class="mut">Aucune UE.</small>'}</div>`}).join('')||'<div class="card"><span class="mut">Aucun semestre pour le moment.</span></div>')+
   (m?`<div class="card"><b>Ajouter un semestre</b><br>${(I.length&&NV.length&&AC)?`<label>Filière</label><select id="sf_f">${opt(I,'id','nom')}</select><label>Niveau</label><select id="sf_n">${opt(NV,'id','libelle')}</select>
     <label>Numéro du semestre</label><input id="sf_s" type="number" min="1" max="10" value="1"><small class="mut">Année : ${esc(AC.libelle)}</small><button class="btn o" onclick="addSem()">Ajouter le semestre</button>`:'<span class="mut">Il faut une année courante, une filière et un niveau (Réglages).</span>'}</div>
     <div class="card"><b>Ajouter une UE</b><br>${SE.length?`<label>Semestre</label><select id="uf_s">${SE.map(s=>`<option value="${s.id}">${sLab(s)}</option>`).join('')}</select>
     <label>Code (ex. INF101)</label><input id="uf_c"><label>Intitulé</label><input id="uf_i"><label>Crédits</label><input id="uf_cr" type="number" min="1" value="6">
-    <label>Coefficient</label><input id="uf_co" type="number" min="0" step="0.5" value="1"><label><input type="checkbox" id="uf_o" checked style="width:auto;margin-right:8px">Obligatoire</label>
+    <label>Coefficient</label><input id="uf_co" type="number" min="0" step="0.5" value="1"><label>Enseignant responsable</label><select id="uf_e"><option value="">— aucun —</option>${opt(EN,'id',x=>x.nom+' '+x.prenom)}</select>
+    <label><input type="checkbox" id="uf_o" checked style="width:auto;margin-right:8px">Obligatoire</label>
     <button class="btn" onclick="addUE()">Ajouter l’UE</button>`:'<span class="mut">Créez d’abord un semestre.</span>'}</div>`:'');
   let ed='';
   if(m&&ED.k==='fil'){const x=I.find(y=>y.id===ED.id);
@@ -522,11 +547,11 @@ async function delSem(id){if(!confirm('Supprimer ce semestre ?'))return;
 async function addUE(){const c=val('uf_c'),i=val('uf_i'),cr=+$('uf_cr').value,co=+$('uf_co').value;
   if(!c||!i){say('Code et intitulé obligatoires.',1);return viewUniv()}
   if(!(cr>=1)||isNaN(co)||co<0){say('Crédits (≥ 1) et coefficient (≥ 0) invalides.',1);return viewUniv()}
-  const{error}=await sb.from('unites_enseignement').insert({etablissement_id:E.id,semestre_id:$('uf_s').value,code:c,intitule:i,credits:Math.round(cr),coefficient:co,obligatoire:$('uf_o').checked});
+  const{error}=await sb.from('unites_enseignement').insert({etablissement_id:E.id,semestre_id:$('uf_s').value,code:c,intitule:i,credits:Math.round(cr),coefficient:co,obligatoire:$('uf_o').checked,enseignant_id:$('uf_e').value||null});
   say(error?(error.code==='23505'?'Ce code existe déjà dans ce semestre.':'Erreur : '+error.message):'UE ajoutée.',!!error);viewUniv()}
 async function saveUE(id){const c=val('ue_c'),i=val('ue_i'),cr=+$('ue_cr').value,co=+$('ue_co').value;
   if(!c||!i||!(cr>=1)||isNaN(co)||co<0){say('Champs invalides.',1);return viewUniv()}
-  const{error}=await sb.from('unites_enseignement').update({code:c,intitule:i,credits:Math.round(cr),coefficient:co,obligatoire:$('ue_o').checked}).eq('id',id);
+  const{error}=await sb.from('unites_enseignement').update({code:c,intitule:i,credits:Math.round(cr),coefficient:co,obligatoire:$('ue_o').checked,enseignant_id:$('ue_e').value||null}).eq('id',id);
   if(!error)ED={k:'',id:''};say(error?(error.code==='23505'?'Ce code existe déjà dans ce semestre.':'Erreur : '+error.message):'UE modifiée.',!!error);viewUniv()}
 async function delUE(id){if(!confirm('Supprimer cette UE ?'))return;
   const{error}=await sb.from('unites_enseignement').delete().eq('id',id);
@@ -613,6 +638,67 @@ async function saveInsc(eid,iid){
   const r=iid?await sb.from('inscriptions_admin').update(v).eq('id',iid):await sb.from('inscriptions_admin').insert({...v,etablissement_id:E.id,etudiant_id:eid,annee_id:an.id});
   if(!r.error)ED={k:'',id:''};say(r.error?'Erreur : '+r.error.message:'Inscription enregistrée.',!!r.error);viewEtudiants()}
 
+/* ---------- Université : notes par UE ---------- */
+let NU={s:'',u:'',se:'normale'},NUD={};
+async function viewNotesUE(){
+  const[se,pn]=await Promise.all([
+    sb.from('semestres_univ').select('*, filieres(nom), niveaux(libelle), annees_scolaires(libelle,courante)').order('numero'),
+    sb.from('parametres_notation').select('note_maximale,seuil_reussite').maybeSingle()]);
+  const NM=+((pn.data&&pn.data.note_maximale)??20),SR=+((pn.data&&pn.data.seuil_reussite)??10);
+  const SE=(se.data||[]).filter(x=>x.annees_scolaires&&x.annees_scolaires.courante);
+  if(!SE.length){$('v').innerHTML=`${bm()}<h2>Notes par UE</h2><div class="card"><span class="mut">Créez d’abord un semestre et ses UE (onglet Structure).</span></div>`;msg=null;return}
+  if(!SE.find(x=>x.id===NU.s)){NU.s=SE[0].id;NU.u=''}
+  const ue=await sb.from('unites_enseignement').select('*').eq('semestre_id',NU.s).order('code');
+  const UE=(ue.data||[]).filter(x=>P.role!=='enseignant'||x.enseignant_id===P.id);
+  if(!UE.find(x=>x.id===NU.u))NU.u=UE[0]?UE[0].id:'';
+  let IP=[],NT=[];
+  if(UE.length){const r=await sb.from('inscriptions_pedago').select('id,ue_id,inscriptions_admin(etudiant_id,etudiants(id,nom,prenom,matricule))').in('ue_id',UE.map(x=>x.id));IP=r.data||[];
+    if(IP.length){const r2=await sb.from('notes_ue').select('id,inscription_pedago_id,session,valeur').in('inscription_pedago_id',IP.map(x=>x.id));NT=r2.data||[]}}
+  NUD={UE,IP,NT,SR,NM,sem:SE.find(x=>x.id===NU.s)};
+  const mes=NT.reduce((m,n)=>{if(n.valeur!=null)(m[n.inscription_pedago_id]=m[n.inscription_pedago_id]||[]).push(+n.valeur);return m},{});
+  const et=x=>x.inscriptions_admin.etudiants,tri=(a,b)=>nm(et(a)).localeCompare(nm(et(b)));
+  const cur=IP.filter(x=>x.ue_id===NU.u).sort(tri);
+  const note=(ip,ss)=>{const n=NT.find(y=>y.inscription_pedago_id===ip&&y.session===ss);return n&&n.valeur!=null?n.valeur:''};
+  // résultats par étudiant
+  const par={};IP.forEach(x=>{const e=et(x);(par[e.id]=par[e.id]||{e,l:[]}).l.push(x)});
+  const res=Object.values(par).map(p=>{let sp=0,sc=0,cr=0,tot=0,ok=true;
+    p.l.forEach(x=>{const u=UE.find(y=>y.id===x.ue_id),m=mes[x.id];tot+=u.credits;
+      if(!m){ok=false;return}const mx=Math.max(...m);sp+=mx*u.coefficient;sc+=+u.coefficient;if(mx>=SR)cr+=u.credits});
+    return{e:p.e,moy:sc?sp/sc:null,cr,tot,complet:ok&&sc>0}}).sort((a,b)=>nm(a.e).localeCompare(nm(b.e)));
+  NUD.res=res;
+  $('v').innerHTML=`${bm()}<h2>Notes par UE</h2>
+  <div class="card"><label>Semestre (année courante)</label><select id="nu_s" onchange="NU.s=this.value;NU.u='';viewNotesUE()">${SE.map(x=>`<option value="${x.id}" ${x.id===NU.s?'selected':''}>${esc(x.filieres?.nom||'')} · ${esc(x.niveaux?.libelle||'')} · S${x.numero}</option>`).join('')}</select>
+  ${UE.length?`<label>Unité d’enseignement</label><select onchange="NU.u=this.value;viewNotesUE()">${UE.map(x=>`<option value="${x.id}" ${x.id===NU.u?'selected':''}>${esc(x.code)} · ${esc(x.intitule)}</option>`).join('')}</select>
+  <label>Session</label><select onchange="NU.se=this.value;viewNotesUE()"><option value="normale" ${NU.se==='normale'?'selected':''}>Normale</option><option value="rattrapage" ${NU.se==='rattrapage'?'selected':''}>Rattrapage</option></select>`:'<p class="mut">'+(P.role==='enseignant'?'Aucune UE ne vous est affectée dans ce semestre.':'Ce semestre n’a pas encore d’UE.')+'</p>'}</div>
+  ${UE.length?`<div class="card"><b>Saisie des notes (sur ${NM})</b>
+  ${cur.map(x=>`<div class="row"><span>${esc(nm(et(x)))}<br><small>${esc(et(x).matricule)}</small></span><input class="ntv" data-ip="${x.id}" type="number" inputmode="decimal" min="0" max="${NM}" step="0.25" value="${note(x.id,NU.se)}" style="width:90px"></div>`).join('')||'<span class="mut">Aucun étudiant inscrit à cette UE (onglet Étudiants → Inscription).</span>'}
+  ${cur.length?'<br><button class="btn" onclick="saveNotesUE()">Enregistrer les notes</button>':''}</div>
+  <div class="card"><b>Résultats du semestre</b><br><small class="mut">UE validée si sa meilleure note (toutes sessions) ≥ ${SR}. Semestre validé si toutes les UE sont validées. Aucune compensation entre UE : règle à confirmer avec l’université.</small>
+  ${res.map(r=>`<div class="row"><div>${esc(nm(r.e))}<br><small>Moyenne ${r.moy==null?'—':r.moy.toFixed(2)} · crédits ${r.cr}/${r.tot}</small></div><div style="text-align:right"><span class="tag">${!r.complet?'notes incomplètes':r.cr===r.tot?'validé':'non validé'}</span><br><button class="btn o" style="width:auto;margin-top:6px" onclick="releveUE('${r.e.id}')">Relevé</button></div></div>`).join('')||'<br><span class="mut">Aucun résultat.</span>'}</div>`:''}`;msg=null}
+async function saveNotesUE(){
+  const{NT,NM}=NUD,rows=[],dels=[];
+  for(const i of document.querySelectorAll('.ntv')){const ip=i.dataset.ip,v=i.value.trim(),ex=NT.find(n=>n.inscription_pedago_id===ip&&n.session===NU.se);
+    if(v===''){if(ex)dels.push(ex.id);continue}
+    const x=Number(v.replace(',','.'));if(isNaN(x)||x<0||x>NM){say('Note invalide (0 à '+NM+').',1);return viewNotesUE()}
+    rows.push({etablissement_id:E.id,inscription_pedago_id:ip,session:NU.se,valeur:x})}
+  let err=null;
+  if(rows.length){const r=await sb.from('notes_ue').upsert(rows,{onConflict:'inscription_pedago_id,session'});if(r.error)err=r.error.message}
+  if(!err&&dels.length){const r=await sb.from('notes_ue').delete().in('id',dels);if(r.error)err=r.error.message}
+  say(err?'Erreur : '+err:'Notes enregistrées.',!!err);viewNotesUE()}
+function releveUE(eid){
+  const{UE,IP,NT,SR,res,sem}=NUD,r=res.find(x=>x.e.id===eid);if(!r)return;
+  const L=IP.filter(x=>x.inscriptions_admin.etudiants.id===eid).map(x=>{const u=UE.find(y=>y.id===x.ue_id),v=NT.filter(n=>n.inscription_pedago_id===x.id&&n.valeur!=null).map(n=>+n.valeur),m=v.length?Math.max(...v):null;return{u,m}}).sort((a,b)=>a.u.code.localeCompare(b.u.code));
+  let d=document.getElementById('bul');if(!d){d=document.createElement('div');d.id='bul';document.body.appendChild(d)}
+  d.innerHTML=`<div class="c" style="text-align:center">${E.logo_url?`<img src="${esc(E.logo_url)}" alt="">`:''}<h2>${esc(E.nom)}</h2><b>RELEVÉ DE NOTES</b><br>${esc(sem.filieres?.nom||'')} · ${esc(sem.niveaux?.libelle||'')} · Semestre ${sem.numero} · Année ${esc(sem.annees_scolaires?.libelle||'')}</div>
+  <p><b>Étudiant :</b> ${esc(nm(r.e))}<br><b>Matricule :</b> ${esc(r.e.matricule)}</p>
+  <table><tr><th>UE</th><th class="c">Crédits</th><th class="c">Coef.</th><th class="c">Note</th><th class="c">Résultat</th></tr>
+  ${L.map(x=>`<tr><td>${esc(x.u.code)} · ${esc(x.u.intitule)}</td><td class="c">${x.u.credits}</td><td class="c">${x.u.coefficient}</td><td class="c">${x.m==null?'—':x.m.toFixed(2)}</td><td class="c">${x.m==null?'—':x.m>=SR?'Validée':'Non validée'}</td></tr>`).join('')}
+  <tr><th colspan="3">Moyenne du semestre</th><th class="c">${r.moy==null?'—':r.moy.toFixed(2)}</th><th class="c">${r.cr}/${r.tot} crédits</th></tr></table>
+  <p><b>Décision :</b> ${!r.complet?'notes incomplètes':r.cr===r.tot?'Semestre validé':'Semestre non validé'}</p>
+  <p style="margin-top:40px">Signature de la direction :</p>
+  <button class="btn nop" onclick="window.print()">Imprimer / Enregistrer en PDF</button><br>
+  <button class="btn nop" style="background:#ddd;color:#000" onclick="document.getElementById('bul').remove()">Fermer</button>`}
+
 /* ---------- Élèves ---------- */
 async function viewEleves(){
   const[e,c]=await Promise.all([
@@ -633,6 +719,10 @@ async function viewEleves(){
   $('v').innerHTML=`${bm()}${edE}<h2>Élèves (${L.length})</h2><div class="card">
   ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.matricule)}${x.tuteur_nom?' · '+esc(x.tuteur_nom):''}</small></div>
   <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>${dir()?`<div class="row"><small>Codes famille</small><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="genCode('${x.id}','parent')">Parent</button> <button class="btn o" style="width:auto" onclick="genCode('${x.id}','eleve')">Élève</button> <button class="btn o" style="width:auto" onclick="ED={k:'eleve',id:'${x.id}'};viewEleves();scrollTo(0,0)">✏️</button></span></div>`:''}`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
+  ${dir()&&C.length?`<div class="card"><b>Importer une liste d’élèves</b><br><small class="mut">Collez une ligne par élève : nom ; prénom ; date de naissance (JJ/MM/AAAA) ; nom du tuteur ; téléphone du tuteur. Les 3 derniers champs sont facultatifs. Maximum 200 élèves. Tous vont dans la classe choisie.</small>
+  <label>Classe</label><select id="im_c">${C.map(c=>`<option value="${c.id}" data-a="${c.annee_id}" data-al="${esc(c.annees_scolaires.libelle)}">${esc(c.nom)}</option>`).join('')}</select>
+  <label>Liste</label><textarea id="im_t" rows="6" style="width:100%" placeholder="Diallo;Mamadou;12/03/2015;Diallo Alpha;622000000"></textarea>
+  <button class="btn o" onclick="importEleves()">Importer</button></div>`:''}
   ${dir()?`<div class="card"><h2>Ajouter un élève</h2>
   <label>Matricule (laisser vide : généré automatiquement)</label><input id="em" placeholder="ex. DIAMA102627001"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
   <label>Date de naissance (sert au matricule)</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
@@ -672,6 +762,37 @@ async function addEleve(){
   if(error&&/personne_unique/.test(error.message)){say('Cet élève existe déjà : même nom, prénom et date de naissance.',1);return viewEleves()}
   if(error){say('Erreur : '+error.message,1);return viewEleves()}
   run(sb.from('inscriptions_eleves').insert({etablissement_id:E.id,eleve_id:data.id,classe_id:o.value,annee_id:o.dataset.a}),'Élève enregistré.',viewEleves)}
+
+/* ---------- Import d'une liste d'élèves ---------- */
+function pdate(v){v=String(v||'').trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/),y,mo,d;
+  if(m){y=+m[1];mo=+m[2];d=+m[3]}else{m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(!m)return null;d=+m[1];mo=+m[2];y=+m[3]}
+  const dt=new Date(Date.UTC(y,mo-1,d));if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d||y<1950||y>new Date().getFullYear())return null;
+  return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+async function importEleves(){
+  const o=$('im_c')&&$('im_c').selectedOptions[0];if(!o){say('Choisissez une classe.',1);return viewEleves()}
+  const lines=$('im_t').value.replace(/^﻿/,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(!lines.length){say('Collez d’abord la liste.',1);return viewEleves()}
+  const sep=lines[0].includes(';')?';':lines[0].includes('\t')?'\t':',';
+  const first=/^nom\b/i.test(lines[0])?1:0;
+  if(lines.length-first>200){say('Maximum 200 élèves par import.',1);return viewEleves()}
+  const{data:ex,error:e0}=await sb.from('eleves').select('nom,prenom,date_naissance,matricule');
+  if(e0){say('Erreur : '+e0.message,1);return viewEleves()}
+  const key=(n,p,d)=>String(n).trim().toLowerCase()+'|'+String(p).trim().toLowerCase()+'|'+d;
+  const seen=new Set((ex||[]).filter(x=>x.date_naissance).map(x=>key(x.nom,x.prenom,x.date_naissance)));
+  const mats=(ex||[]).map(x=>String(x.matricule)),mx={};
+  const next=base=>{if(!(base in mx)){let m=0;mats.forEach(t=>{if(t.startsWith(base)&&t.length===base.length+3){const n=parseInt(t.slice(-3),10);if(n>m)m=n}});mx[base]=m}return base+String(++mx[base]).padStart(3,'0')};
+  const rows=[],bad=[],dup=[];
+  lines.slice(first).forEach((l,i)=>{const c=l.split(sep).map(x=>x.trim()),n=i+first+1;
+    const d=pdate(c[2]);if(!c[0]||!c[1]||!d){bad.push(n);return}
+    const k=key(c[0],c[1],d);if(seen.has(k)){dup.push(n);return}seen.add(k);
+    rows.push({etablissement_id:E.id,matricule:next(lt(c[0],3)+lt(c[1],2)+d.slice(2,4)+an2(o.dataset.al)),nom:c[0],prenom:c[1],date_naissance:d,tuteur_nom:c[3]||null,tuteur_telephone:c[4]||null})});
+  let ok=0;
+  if(rows.length){const r=await sb.from('eleves').insert(rows).select('id');
+    if(r.error||!r.data||r.data.length!==rows.length){say('Import annulé : '+(r.error?r.error.message:'erreur inattendue')+'. Aucun élève n’a été ajouté.',1);return viewEleves()}
+    const r2=await sb.from('inscriptions_eleves').insert(r.data.map(x=>({etablissement_id:E.id,eleve_id:x.id,classe_id:o.value,annee_id:o.dataset.a})));
+    if(r2.error){for(const x of r.data){try{await sb.rpc('supprimer_eleve',{p_id:x.id})}catch(e){}}say('Import annulé (erreur de classement : '+r2.error.message+').',1);return viewEleves()}
+    ok=rows.length}
+  say(`${ok} élève(s) importé(s)${dup.length?' · '+dup.length+' doublon(s) ignoré(s) (lignes '+dup.join(', ')+')':''}${bad.length?' · '+bad.length+' ligne(s) invalide(s) (lignes '+bad.join(', ')+') : nom, prénom et date valide obligatoires':''}.`,ok===0&&(bad.length>0||dup.length>0));viewEleves()}
 
 /* ---------- Matricule automatique ---------- */
 /* Format collé : NOM(3 lettres)+PRENOM(2 lettres)+ANNEE DE NAISSANCE(2 chiffres)+ANNEE SCOLAIRE(2627)+N° d'ordre(3 chiffres)   ex. DIAMA102627001 */
@@ -853,6 +974,7 @@ async function mark(id,st){const{error}=await sb.from('presences').upsert({etabl
 /* ---------- Frais et paiements ---------- */
 let FR={p:'',rc:null};
 async function viewFrais(){
+  if(E&&E.type==='universite')return viewFraisUniv();
   const X=await ctx();
   const[t,s,n]=await Promise.all([sb.from('types_frais').select('*').order('libelle'),
     sb.from('soldes_eleves').select('*, eleves(nom,prenom)').order('reste',{ascending:false}),
@@ -877,6 +999,38 @@ async function pay(){const m=+val('pm');
   FR.rc={...data,nom:data.eleves?nm(data.eleves):''};FR.p='';viewFrais()}
 function addFrais(a){if(!a){say('Définissez d’abord l’année courante (Réglages).',1);return viewFrais()}
   run(sb.from('types_frais').insert({etablissement_id:E.id,annee_id:a,libelle:val('fl'),montant:+val('fm'),niveau_id:$('fn').value,categorie:$('fc').value}),'Frais ajouté.',viewFrais)}
+
+/* ---------- Université : frais par filière ---------- */
+async function viewFraisUniv(){
+  const[an,t,s,f,n]=await Promise.all([sb.from('annees_scolaires').select('id,libelle').eq('courante',true).maybeSingle(),
+    sb.from('types_frais').select('*, filieres(nom), niveaux(libelle)').not('filiere_id','is',null).order('libelle'),
+    sb.from('soldes_etudiants').select('*, etudiants(nom,prenom,matricule), filieres(nom)'),
+    sb.from('filieres').select('id,nom,grade').order('nom'),sb.from('niveaux').select('id,libelle').order('libelle')]);
+  const AN=an.data,T=(t.data||[]).filter(x=>AN&&x.annee_id===AN.id),S=(s.data||[]).filter(x=>AN&&x.annee_id===AN.id).sort((a,b)=>b.reste-a.reste),FI=f.data||[],NI=n.data||[];
+  const dir_=P.role==='direction';
+  let h=`${bm()}<h2>Frais de scolarité${AN?' · '+esc(AN.libelle):''}</h2>`;
+  if(FR.rc)h+=`<div class="card"><b>Reçu n° ${esc(FR.rc.numero_recu)}</b><br>${esc(E.nom)}<br>Payeur : ${esc(FR.rc.nom)}<br>Montant : <b>${fmt(FR.rc.montant)}</b> (${esc(MODE[FR.rc.mode]||FR.rc.mode)})<br>Date : ${esc(FR.rc.date_paiement)}<br><br><button class="btn o" onclick="window.print()">Imprimer</button><br><br><button class="btn o" onclick="FR.rc=null;viewFrais()">Fermer</button></div>`;
+  h+=`<div class="card"><b>Soldes par étudiant</b>${S.map(x=>`<div class="row"><div>${esc(x.etudiants?nm(x.etudiants):'')}<br><small>${esc(x.filieres?x.filieres.nom:'')} · payé ${fmt(x.paye)} sur ${fmt(x.du)}</small></div>${x.du===0?'<span class="tag">aucun frais</span>':x.reste>0?`<button class="btn" style="width:auto" onclick="FR.p='${x.etudiant_id}';viewFrais()">Encaisser</button>`:'<span class="tag">Soldé</span>'}</div>`).join('')||'<br><span class="mut">Aucun étudiant inscrit cette année.</span>'}</div>`;
+  if(FR.p){const x=S.find(y=>y.etudiant_id==FR.p),TT=T.filter(y=>x&&y.filiere_id===x.filiere_id);
+    h+=`<div class="card"><b>Encaisser – ${esc(x&&x.etudiants?nm(x.etudiants):'')}</b>${TT.length?`<label>Frais concerné</label><select id="pt">${opt(TT,'id',y=>y.libelle+' ('+fmt(y.montant)+')')}</select>
+    <label>Montant (GNF)</label><input id="pm" type="number" value="${x?x.reste:''}"><label>Mode de paiement</label><select id="pk">${Object.keys(MODE).map(k=>`<option value="${k}">${MODE[k]}</option>`).join('')}</select>
+    <label>Référence (facultatif)</label><input id="pr"><button class="btn" onclick="payU()">Valider et générer le reçu</button>`:'<p class="mut">Aucun frais défini pour cette filière.</p>'}<br><br><button class="btn o" onclick="FR.p='';viewFrais()">Annuler</button></div>`}
+  h+=`<div class="card"><b>Frais définis</b>${T.map(x=>`<div class="row"><div>${esc(x.libelle)}<br><small>${esc(x.filieres?x.filieres.nom:'')}${x.niveaux?' · '+esc(x.niveaux.libelle):' · tous niveaux'} · ${fmt(x.montant)}</small></div>${dir_?`<button class="btn o" style="width:auto" onclick="delFraisU('${x.id}')">🗑</button>`:''}</div>`).join('')||'<br><span class="mut">Aucun frais défini.</span>'}</div>`;
+  h+=`<div class="card"><b>Définir un frais</b>${(AN&&FI.length)?`<label>Libellé</label><input id="fl" placeholder="Scolarité">
+  <label>Montant (GNF)</label><input id="fm" type="number" min="0"><label>Filière</label><select id="ff">${FI.map(x=>`<option value="${x.id}">${esc(x.nom)} (${GR[x.grade]||''})</option>`).join('')}</select>
+  <label>Niveau</label><select id="fn"><option value="">Tous les niveaux</option>${opt(NI,'id','libelle')}</select><label>Catégorie</label><select id="fc"><option value="scolarite">Scolarité</option><option value="inscription">Inscription</option><option value="autre">Autre</option></select>
+  <button class="btn o" onclick="addFraisU('${AN.id}')">Ajouter le frais</button>`:'<span class="mut">Il faut une année courante et au moins une filière.</span>'}</div>`;
+  $('v').innerHTML=h;msg=null}
+async function payU(){const m=+val('pm');
+  if(!$('pt')||!$('pt').value){say('Aucun frais sélectionné.',1);return viewFrais()}
+  if(!(m>0)){say('Montant invalide.',1);return viewFrais()}
+  const{data,error}=await sb.from('paiements').insert({etablissement_id:E.id,etudiant_id:FR.p,type_frais_id:$('pt').value,montant:m,mode:$('pk').value,reference:val('pr')||null}).select('numero_recu,montant,mode,date_paiement,etudiants(nom,prenom)').single();
+  if(error){say('Erreur : '+error.message,1);return viewFrais()}
+  FR.rc={...data,nom:data.etudiants?nm(data.etudiants):''};FR.p='';viewFrais()}
+function addFraisU(a){const m=+val('fm');if(!val('fl')||!(m>=0)||val('fm')===''){say('Libellé et montant obligatoires.',1);return viewFrais()}
+  run(sb.from('types_frais').insert({etablissement_id:E.id,annee_id:a,libelle:val('fl'),montant:m,filiere_id:$('ff').value,niveau_id:$('fn').value||null,categorie:$('fc').value}),'Frais ajouté.',viewFrais)}
+async function delFraisU(id){if(!confirm('Supprimer ce frais ?'))return;
+  const{error}=await sb.from('types_frais').delete().eq('id',id);say(error?(error.code==='23503'?'Impossible : des paiements existent pour ce frais.':'Erreur : '+error.message):'Frais supprimé.',!!error);viewFrais()}
 
 /* ---------- Compte ---------- */
 function viewMe(){$('v').innerHTML=`<h2>Mon compte</h2><div class="card">
