@@ -256,16 +256,55 @@ async function viewHomeFamille(){
 
 /* ---------- Tableau de bord plateforme (compteurs seulement, aucun dossier d'élève) ---------- */
 async function viewHomePlateforme(){
-  const{data,error}=await sb.rpc('stats_plateforme');
+  const[r1,r2]=await Promise.all([sb.rpc('stats_plateforme'),sb.rpc('lire_params_plateforme')]);
+  const error=r1.error||r2.error;
   if(error){$('v').innerHTML=`<div class="msg e">${esc(error.message)}</div>`;return}
-  const L=data||[],ne=L.reduce((a,x)=>a+Number(x.nb_eleves),0),nc=L.reduce((a,x)=>a+Number(x.nb_comptes),0);
+  const L=r1.data||[],PR=r2.data||{},ne=L.reduce((a,x)=>a+Number(x.nb_eleves),0),nc=L.reduce((a,x)=>a+Number(x.nb_comptes),0);
+  const tot=L.reduce((a,x)=>a+Number(x.total_encaisse||0),0);
+  const dv=[...new Set(L.map(x=>x.devise))];
+  const num=v=>v===null||v===undefined||v===''?null:Number(v);
+  const pe=num(PR.prix_eleve_an),pu=num(PR.prix_etudiant_an),mn=num(PR.minimum_etablissement_an)||0,cm=num(PR.cout_mensuel),em=Number(PR.essai_mois??3);
+  const now=new Date();
+  const lignes=L.map(x=>{const u=x.type==='universite',pr=u?pu:pe;
+    const brut=pr===null?null:Math.max(mn,pr*Number(x.nb_eleves));
+    const fin=new Date(x.cree_le);fin.setMonth(fin.getMonth()+em);
+    return{...x,brut,essai:fin>now,fin}});
+  const ok=lignes.every(x=>x.brut!==null)&&L.length>0;
+  const rev=lignes.filter(x=>!x.essai&&x.brut!==null).reduce((a,x)=>a+x.brut,0);
+  const pot=lignes.filter(x=>x.brut!==null).reduce((a,x)=>a+x.brut,0);
+  const cout=cm===null?null:cm*12;
+  const ben=cout===null?null:rev-cout;
+  const marge=ben===null||rev===0?null:Math.round(ben/rev*100);
+  const fm=v=>v===null?'à définir':fmt(v);
   $('v').innerHTML=`${bm()}<h2>Plateforme</h2>
   <div class="grid"><div class="card kpi"><b>${L.length}</b><span>Établissements</span></div>
-  <div class="card kpi"><b>${ne}</b><span>Élèves au total</span></div>
+  <div class="card kpi"><b>${ne}</b><span>Élèves et étudiants</span></div>
   <div class="card kpi"><b>${nc}</b><span>Comptes utilisateurs</span></div>
   <div class="card kpi"><b>${L.filter(x=>x.statut==='actif').length}</b><span>Établissements actifs</span></div></div>
-  <div class="card"><b>Établissements</b>${L.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.type)}${x.ville?' · '+esc(x.ville):''} · ${x.nb_eleves} élèves · ${x.nb_comptes} comptes</small></div><span class="tag">${esc(x.statut)}</span></div>`).join('')||'<br><span class="mut">Aucun établissement.</span>'}</div>
-  <p class="mut">Pour protéger les données des mineurs, ce tableau n’affiche que des compteurs.</p>`;msg=null}
+  <h2>Vos revenus (par an)</h2>
+  <div class="card"><div class="row"><span>Revenu facturable (hors essai)</span><b>${fmt(rev)}</b></div>
+  <div class="row"><span>Revenu potentiel (essais inclus)</span><b>${fmt(pot)}</b></div>
+  <div class="row"><span>Coûts (12 mois)</span><b>${fm(cout)}</b></div>
+  <div class="row"><span>Bénéfice</span><b>${fm(ben)}</b></div>
+  <div class="row"><span>Marge</span><b>${marge===null?'à définir':marge+' %'}</b></div>
+  ${ok?'':'<p class="mut">Renseignez les tarifs ci-dessous pour calculer vos revenus.</p>'}</div>
+  <div class="card"><b>Tarifs (en ${esc(PR.devise||'GNF')})</b>
+  <label>Prix par élève et par an</label><input id="pp_e" type="number" min="0" value="${pe??''}">
+  <label>Prix par étudiant et par an</label><input id="pp_u" type="number" min="0" value="${pu??''}">
+  <label>Minimum par établissement et par an</label><input id="pp_m" type="number" min="0" value="${PR.minimum_etablissement_an??''}">
+  <label>Vos coûts par mois (hébergement, e-mails…)</label><input id="pp_c" type="number" min="0" value="${cm??''}">
+  <label>Essai gratuit (mois)</label><input id="pp_t" type="number" min="0" max="24" value="${em}">
+  <button class="btn" onclick="savePrix()">Enregistrer les tarifs</button></div>
+  <div class="card"><b>Établissements</b>${lignes.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.type)}${x.ville?' · '+esc(x.ville):''} · ${x.nb_eleves} inscrits · ${x.nb_comptes} comptes</small><br><small>Encaissé par l’école : ${fmt(x.total_encaisse)}</small></div><div style="text-align:right"><b>${x.brut===null?'à définir':fmt(x.brut)+' /an'}</b><br><span class="tag">${x.essai?'essai jusqu’au '+x.fin.toLocaleDateString('fr-FR'):esc(x.statut)}</span></div></div>`).join('')||'<br><span class="mut">Aucun établissement.</span>'}</div>
+  <div class="card kpi"><b>${fmt(tot)}</b><span>Total encaissé par les écoles (leur argent, pas le vôtre)${dv.length>1?' · devises mélangées':''}</span></div>
+  <p class="mut">Pour protéger les données des mineurs, aucun dossier d’élève n’est affiché.</p>`;msg=null}
+async function savePrix(){
+  const g=i=>{const v=$(i).value.trim();return v===''?null:Number(v)};
+  const v=['pp_e','pp_u','pp_m','pp_c'].map(g),t=g('pp_t');
+  if(v.concat([t]).some(x=>x!==null&&(isNaN(x)||x<0))){alert('Valeurs invalides.');return}
+  const{error}=await sb.rpc('maj_params_plateforme',{p_prix_eleve:v[0],p_prix_etudiant:v[1],p_minimum:v[2],p_cout_mensuel:v[3],p_essai_mois:t===null?3:Math.round(t)});
+  if(error){alert(error.message);return}
+  viewHomePlateforme()}
 
 
 /* ---------- Classes et paramétrage ---------- */
