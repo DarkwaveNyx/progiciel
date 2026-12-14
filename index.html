@@ -37,7 +37,12 @@ nav:empty{display:none}
 nav button{background:none;border:0;border-radius:12px;padding:8px 2px 6px;color:var(--mut);font:inherit;font-size:10px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;flex:none;word-break:break-word}
 nav button span{display:flex;align-items:center;justify-content:center;width:40px;height:30px;border-radius:15px}
 nav button svg{display:block}
-nav button.on{color:var(--ac);font-weight:600}nav button.on span{background:var(--ac2)}
+nav button svg{color:var(--ic,var(--mut))}
+nav button.on{color:var(--tx);font-weight:600}nav button.on span{background:var(--ib,var(--ac2))}
+.sec{display:none}#v [hidden]{display:none!important}
+.subnav{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.subnav button{flex:none;white-space:nowrap;border:1px solid var(--bd);background:var(--card);color:var(--mut);border-radius:99px;padding:7px 12px;font:inherit;font-size:13px}
+.subnav button.on{background:var(--ac);color:var(--on);border-color:var(--ac)}
 </style>
 </head>
 <body>
@@ -92,14 +97,35 @@ cl:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><cir
 me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>'};
 ICO.nu=ICO.no;
 const ic=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]||''}</svg>`;
+const ICOL={home:'#0b9e63',cs:'#2f6fed',un:'#7c4dff',et:'#e0409a',el:'#f0701a',no:'#0aa5c0',nu:'#0aa5c0',ap:'#1fa855',ho:'#d9a008',pd:'#e5484d',fr:'#129e92',cl:'#7a8aa0',me:'#7a8aa0'};
+/* ---------- Sous-parties : chaque écran pose des marqueurs, la barre de sous-menu affiche une partie à la fois ---------- */
+const SEC=k=>`<i class="sec" data-sec="${k}"></i>`;
+const SUBS={cl:[['an','Année et niveaux'],['eq','Équipe et comptes'],['mc','Mon compte']],cs:[['li','Classes'],['aj','Ajouter']],el:[['li','Liste'],['im','Importer'],['aj','Ajouter']],
+  no:[['sa','Saisie'],['cl','Classement'],['bu','Bulletins']],ho:[['pl','Planning'],['aj','Ajouter un cours']],pd:[['li','Documents'],['aj','Ajouter']],fr:[['so','Soldes'],['df','Frais']],
+  un:[['st','Structure'],['aj','Ajouter'],['se','Semestres et UE']],et:[['li','Liste'],['aj','Ajouter']],nu:[['sa','Saisie'],['rs','Résultats']]};
+let SUBSEL={};
+function applySub(){
+  const v=$('v'),cfg=SUBS[tab];if(!v||!cfg)return;
+  const marks=[...v.children].filter(c=>c.classList&&c.classList.contains('sec')),old=v.querySelector(':scope>.subnav');
+  const av=cfg.filter(x=>marks.some(m=>m.dataset.sec===x[0]));
+  if(av.length<2){if(old)old.remove();[...v.children].forEach(c=>{if(c.hidden)c.hidden=false});return}
+  let cur=SUBSEL[tab];if(!av.some(x=>x[0]===cur))cur=av[0][0];SUBSEL[tab]=cur;
+  let started=false,show=true;
+  [...v.children].forEach(c=>{if(c.classList.contains('subnav'))return;
+    if(c.classList.contains('sec')){started=true;show=c.dataset.sec===cur;return}
+    c.hidden=started?!show:false});
+  const html=av.map(x=>`<button type="button" class="${x[0]===cur?'on':''}" onclick="setSub('${x[0]}')">${x[1]}</button>`).join('');
+  if(old){old.innerHTML=html}else{const d=document.createElement('div');d.className='subnav';d.innerHTML=html;v.insertBefore(d,v.firstChild)}}
+function setSub(k){SUBSEL[tab]=k;applySub();scrollTo(0,0)}
+new MutationObserver(()=>applySub()).observe(document.getElementById('v'),{childList:true});
 const ALL=[['home','Accueil','🏠'],['cs','Classes','🏫'],['un','Structure','🏛️'],['et','Étudiants','🎓'],['el','Élèves','👥'],['no','Notes','📝'],['nu','Notes UE','📝'],['ap','Appel','✅'],['ho','Horaires','🗓️'],['pd','PDF','📄'],['fr','Frais','💰'],['cl','Réglages','⚙️']];
 const ROLES={enseignant:['home','ho','pd','el','et','no','nu','ap','cl'],eleve:['home','ho','pd','cl'],parent:['home','ho','pd','cl'],admin_plateforme:['home','cl'],comptable:['home','el','et','fr','cl'],scolarite_univ:['home','un','et','nu','ho','pd','cl']};
 function go(t){
-  ED={k:'',id:''};
+  ED={k:'',id:''};if(t!==tab)SUBSEL[t]=null;
   const univ=E&&E.type==='universite';
   const T=ALL.filter(x=>!ROLES[P.role]||ROLES[P.role].includes(x[0])).filter(x=>univ?!['cs','el','no','ap'].includes(x[0]):!['un','et','nu'].includes(x[0]));
   if(!T.find(x=>x[0]==t))t=T[0][0];tab=t;
-  $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" onclick="go('${x[0]}')"><span>${ic(x[0])}</span>${x[1]}</button>`).join('');
+  $('nv').innerHTML=T.map(x=>`<button class="${tab==x[0]?'on':''}" style="--ic:${ICOL[x[0]]};--ib:${ICOL[x[0]]}29" onclick="go('${x[0]}')"><span>${ic(x[0])}</span>${x[1]}</button>`).join('');
   $('v').innerHTML='Chargement…';
   ({home:viewHome,cs:viewClassesTab,un:viewUniv,et:viewEtudiants,el:viewEleves,no:viewNotes,nu:viewNotesUE,ap:viewAppel,ho:viewHoraires,pd:viewDocs,fr:viewFrais,cl:viewClasses,me:viewMe})[tab]();
 }
@@ -363,7 +389,7 @@ async function viewClasses(){
       <label>Niveau</label><select id="kv">${opt(N,'id','libelle',c0.niveau_id)}</select>
       <label>Année${nb?' (non modifiable : la classe contient des élèves)':''}</label><select id="ka" ${nb?'disabled':''}>${opt(A,'id','libelle',c0.annee_id)}</select>
       <button class="btn" onclick="saveClasse('${c0.id}',${nb||0})">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewClasses()">Annuler</button></div>`}}
-  $('v').innerHTML=`${bm()}${edC}${fam?'':`<h2>Année scolaire</h2><div class="card">
+  $('v').innerHTML=`${bm()}${edC}${fam?'':`${SEC('an')}<h2>Année scolaire</h2><div class="card">
   ${A.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${x.courante?'<span class="tag">courante</span>':(dir()?`<button class="btn o" style="width:auto" onclick="setCourante('${x.id}')">Rendre courante</button>`:'')}${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renom('annees_scolaires','${x.id}','${encodeURIComponent(x.libelle)}')">✏️</button> <button class="btn o" style="width:auto" onclick="supp('annees_scolaires','${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucune année.</span>'}
   ${f(`<br><label>Libellé (ex. 2026-2027)</label><input id="al"><label>Début</label><input id="ad" type="date"><label>Fin</label><input id="af" type="date">
   <button class="btn" onclick="addAnnee()">Ajouter et définir comme courante</button>`)}</div>
@@ -371,11 +397,11 @@ async function viewClasses(){
   ${N.map(x=>`<div class="row"><span>${esc(x.libelle)}</span>${dir()?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="renom('niveaux','${x.id}','${encodeURIComponent(x.libelle)}')">✏️</button> <button class="btn o" style="width:auto" onclick="supp('niveaux','${x.id}')">🗑</button></span>`:''}</div>`).join('')||'<span class="mut">Aucun niveau.</span>'}
   ${f(`<br><label>Nouveau niveau (ex. 7e année, Licence 1)</label><input id="nl"><button class="btn o" onclick="addNiveau()">Ajouter le niveau</button>`)}</div>
 `}
-  <div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div class="card"><b>Changer mon mot de passe</b>
+  ${SEC('mc')}<div class="card"><div class="row"><span>${esc(P.prenom)} ${esc(P.nom)}</span><span class="tag">${esc(P.role)}</span></div><br><button class="btn o" onclick="logout()">Se déconnecter</button></div><div class="card"><b>Changer mon mot de passe</b>
   <label>Nouveau mot de passe (8 caractères minimum)</label><input id="c1" type="password" autocomplete="new-password">
   <label>Confirmer</label><input id="c2" type="password" autocomplete="new-password">
   <button type="button" class="btn o" onclick="togglePw(['c1','c2'])">👁 Afficher / masquer</button><br><br>
-  <button class="btn" onclick="changePw()">Modifier</button></div><div id="eq"></div>`;msg=null;if(dir())equipe()}
+  <button class="btn" onclick="changePw()">Modifier</button></div>${dir()?SEC('eq'):''}<div id="eq"></div>`;msg=null;if(dir())equipe()}
 let ED={k:'',id:''};
 const rafC=()=>tab==='cs'?viewClassesTab():viewClasses();
 const FKMSG='Impossible : cet élément est encore utilisé (classes, élèves, périodes ou frais). Videz-le ou déplacez son contenu d’abord.';
@@ -483,10 +509,10 @@ async function viewClassesTab(){
       <label>Année${nb?' (non modifiable : la classe contient des élèves)':''}</label><select id="ka" ${nb?'disabled':''}>${opt(A,'id','libelle',c0.annee_id)}</select>
       <button class="btn" onclick="saveClasse('${c0.id}',${nb})">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewClassesTab()">Annuler</button></div>`}}
   const grp=A.map(an=>({an,L:C.filter(x=>x.annee_id===an.id)})).filter(g=>g.L.length);
-  $('v').innerHTML=`${bm()}${ed}<h2>Classes (${C.length})</h2>
+  $('v').innerHTML=`${bm()}${ed}${SEC('li')}<h2>Classes (${C.length})</h2>
   ${grp.map(g=>`<div class="card"><b>${esc(g.an.libelle)}</b>${g.an.courante?' <span class="tag">courante</span>':''}
   ${g.L.map(x=>`<div class="row"><div>${esc(x.nom)}<br><small>${esc(x.niveaux?.libelle)} · ${eff[x.id]||0} élève(s)</small></div><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'classe',id:'${x.id}'};viewClassesTab();scrollTo(0,0)">✏️ Modifier</button> <button class="btn o" style="width:auto" onclick="delClasse('${x.id}')">🗑 Suppr.</button></span></div>`).join('')}</div>`).join('')||'<div class="card"><span class="mut">Aucune classe.</span></div>'}
-  <div class="card"><b>Ajouter une classe</b><br>${(A.length&&N.length)?`<label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${opt(N,'id','libelle')}</select>
+  ${SEC('aj')}<div class="card"><b>Ajouter une classe</b><br>${(A.length&&N.length)?`<label>Nom de la classe</label><input id="cn"><label>Niveau</label><select id="cv">${opt(N,'id','libelle')}</select>
   <label>Année</label><select id="ca">${opt(A,'id','libelle',(A.find(x=>x.courante)||{}).id)}</select>
   <button class="btn" onclick="addClasse()">Ajouter la classe</button>`:`<p class="mut">Créez d’abord une année scolaire et un niveau dans l’onglet Réglages.</p><button class="btn o" onclick="go('cl')">Aller aux Réglages</button>`}</div>`;msg=null}
 
@@ -537,16 +563,16 @@ async function viewUniv(){
     <label>Durée (années)</label><input id="md" type="number" min="1" max="8" value="${x.duree_annees}">
     <button class="btn" onclick="saveFiliere('${x.id}')">Enregistrer</button><br><br><button class="btn o" onclick="ED={k:'',id:''};viewUniv()">Annuler</button></div>`}
   const dOpt=D.map(d=>{const f=F.find(y=>y.id===d.faculte_id);return`<option value="${d.id}">${esc((f?f.nom+' › ':'')+d.nom)}</option>`}).join('');
-  $('v').innerHTML=`${bm()}${ed}${edU}<h2>Facultés et filières</h2>
+  $('v').innerHTML=`${bm()}${ed}${edU}${SEC('st')}<h2>Facultés et filières</h2>
   ${F.map(f=>`<div class="card"><div class="row"><b>${esc(f.nom)}</b>${m?btnsU('facultes',f.id,f.nom):''}</div>
   ${D.filter(d=>d.faculte_id===f.id).map(d=>`<div style="margin:6px 0 0 8px"><div class="row"><span>📁 ${esc(d.nom)}</span>${m?btnsU('departements',d.id,d.nom):''}</div>
   ${I.filter(x=>x.departement_id===d.id).map(x=>`<div class="row" style="margin-left:12px"><div>${esc(x.nom)}<br><small>${GR[x.grade]||esc(x.grade)} · ${x.duree_annees} an(s)</small></div>${m?`<span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'fil',id:'${x.id}'};viewUniv();scrollTo(0,0)">✏️</button> <button class="btn o" style="width:auto" onclick="suppU('filieres','${x.id}')">🗑</button></span>`:''}</div>`).join('')}</div>`).join('')||'<small class="mut">Aucun département.</small>'}</div>`).join('')||'<div class="card"><span class="mut">Aucune faculté pour le moment.</span></div>'}
-  ${m?`<div class="card"><b>Ajouter une faculté</b><br><label>Nom (ex. Faculté des Sciences)</label><input id="fn"><button class="btn o" onclick="addFaculte()">Ajouter la faculté</button></div>
+  ${m?`${SEC('aj')}<div class="card"><b>Ajouter une faculté</b><br><label>Nom (ex. Faculté des Sciences)</label><input id="fn"><button class="btn o" onclick="addFaculte()">Ajouter la faculté</button></div>
   <div class="card"><b>Ajouter un département</b><br>${F.length?`<label>Faculté</label><select id="dfa">${opt(F,'id','nom')}</select><label>Nom du département</label><input id="dn"><button class="btn o" onclick="addDept()">Ajouter le département</button>`:'<span class="mut">Créez d’abord une faculté.</span>'}</div>
   <div class="card"><b>Ajouter une filière</b><br>${D.length?`<label>Département</label><select id="fdp">${dOpt}</select><label>Nom de la filière (ex. Informatique)</label><input id="fnm">
   <label>Grade</label><select id="fgr"><option value="licence">Licence</option><option value="master">Master</option><option value="doctorat">Doctorat</option></select>
   <label>Durée (années)</label><input id="fdu" type="number" min="1" max="8" value="3"><button class="btn" onclick="addFiliere()">Ajouter la filière</button>`:'<span class="mut">Créez d’abord un département.</span>'}</div>`:''}
-  ${semH}`;msg=null}
+  ${SEC('se')}${semH}`;msg=null}
 function addFaculte(){if(!val('fn')){say('Saisissez le nom de la faculté.',1);return viewUniv()}run(sb.from('facultes').insert({etablissement_id:E.id,nom:val('fn')}),'Faculté ajoutée.',viewUniv)}
 function addDept(){if(!val('dn')){say('Saisissez le nom du département.',1);return viewUniv()}run(sb.from('departements').insert({etablissement_id:E.id,faculte_id:$('dfa').value,nom:val('dn')}),'Département ajouté.',viewUniv)}
 function addFiliere(){if(!val('fnm')){say('Saisissez le nom de la filière.',1);return viewUniv()}
@@ -613,10 +639,10 @@ async function viewEtudiants(){
     <label><input type="checkbox" id="in_d" ${c&&c.dossier_complet?'checked':''} style="width:auto;margin-right:8px">Dossier complet</label>
     <button class="btn" onclick="saveInsc('${x.id}','${c?c.id:''}')">Enregistrer</button>`:'<p class="mut">Il faut une année courante, au moins une filière (onglet Structure) et un niveau (Réglages, ex. Licence 1).</p>'}
     ${pedH(c)}<br><br><button class="btn o" onclick="ED={k:'',id:''};viewEtudiants()">Fermer</button></div>`}
-  $('v').innerHTML=`${bm()}${ed}<h2>Étudiants (${L.length})</h2><div class="card">
+  $('v').innerHTML=`${bm()}${ed}${SEC('li')}<h2>Étudiants (${L.length})</h2><div class="card">
   ${L.map(x=>{const c=cur(x);return`<div class="row"><div>${esc(nm(x))}<br><small>${esc(x.matricule)}</small></div><div style="text-align:right"><span class="tag">${c?esc((c.filieres?.nom||'')+' · '+(c.niveaux?.libelle||'')):'non inscrit'}</span>${c&&!c.dossier_complet?'<br><small style="color:#c0392b">dossier incomplet</small>':''}</div></div>
   ${m?`<div class="row"><small></small><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="ED={k:'insc',id:'${x.id}'};viewEtudiants();scrollTo(0,0)">Inscription</button> <button class="btn o" style="width:auto" onclick="ED={k:'etu',id:'${x.id}'};viewEtudiants();scrollTo(0,0)">✏️</button></span></div>`:''}`}).join('')||'<span class="mut">Aucun étudiant.</span>'}</div>
-  ${m?`<div class="card"><h2>Ajouter un étudiant</h2>
+  ${m?`${SEC('aj')}<div class="card"><h2>Ajouter un étudiant</h2>
   <label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
   <label>Date de naissance (sert au matricule)</label><input id="ed" type="date">
   <label>Sexe</label><select id="es"><option value="">—</option><option value="M">Masculin</option><option value="F">Féminin</option></select>
@@ -689,10 +715,10 @@ async function viewNotesUE(){
   <div class="card"><label>Semestre (année courante)</label><select id="nu_s" onchange="NU.s=this.value;NU.u='';viewNotesUE()">${SE.map(x=>`<option value="${x.id}" ${x.id===NU.s?'selected':''}>${esc(x.filieres?.nom||'')} · ${esc(x.niveaux?.libelle||'')} · S${x.numero}</option>`).join('')}</select>
   ${UE.length?`<label>Unité d’enseignement</label><select onchange="NU.u=this.value;viewNotesUE()">${UE.map(x=>`<option value="${x.id}" ${x.id===NU.u?'selected':''}>${esc(x.code)} · ${esc(x.intitule)}</option>`).join('')}</select>
   <label>Session</label><select onchange="NU.se=this.value;viewNotesUE()"><option value="normale" ${NU.se==='normale'?'selected':''}>Normale</option><option value="rattrapage" ${NU.se==='rattrapage'?'selected':''}>Rattrapage</option></select>`:'<p class="mut">'+(P.role==='enseignant'?'Aucune UE ne vous est affectée dans ce semestre.':'Ce semestre n’a pas encore d’UE.')+'</p>'}</div>
-  ${UE.length?`<div class="card"><b>Saisie des notes (sur ${NM})</b>
+  ${UE.length?`${SEC('sa')}<div class="card"><b>Saisie des notes (sur ${NM})</b>
   ${cur.map(x=>`<div class="row"><span>${esc(nm(et(x)))}<br><small>${esc(et(x).matricule)}</small></span><input class="ntv" data-ip="${x.id}" type="number" inputmode="decimal" min="0" max="${NM}" step="0.25" value="${note(x.id,NU.se)}" style="width:90px"></div>`).join('')||'<span class="mut">Aucun étudiant inscrit à cette UE (onglet Étudiants → Inscription).</span>'}
   ${cur.length?'<br><button class="btn" onclick="saveNotesUE()">Enregistrer les notes</button>':''}</div>
-  <div class="card"><b>Résultats du semestre</b><br><small class="mut">UE validée si sa meilleure note (toutes sessions) ≥ ${SR}. Semestre validé si toutes les UE sont validées. Aucune compensation entre UE : règle à confirmer avec l’université.</small>
+  ${SEC('rs')}<div class="card"><b>Résultats du semestre</b><br><small class="mut">UE validée si sa meilleure note (toutes sessions) ≥ ${SR}. Semestre validé si toutes les UE sont validées. Aucune compensation entre UE : règle à confirmer avec l’université.</small>
   ${res.map(r=>`<div class="row"><div>${esc(nm(r.e))}<br><small>Moyenne ${r.moy==null?'—':r.moy.toFixed(2)} · crédits ${r.cr}/${r.tot}</small></div><div style="text-align:right"><span class="tag">${!r.complet?'notes incomplètes':r.cr===r.tot?'validé':'non validé'}</span><br><button class="btn o" style="width:auto;margin-top:6px" onclick="releveUE('${r.e.id}')">Relevé</button></div></div>`).join('')||'<br><span class="mut">Aucun résultat.</span>'}</div>`:''}`;msg=null}
 async function saveNotesUE(){
   const{NT,NM}=NUD,rows=[],dels=[];
@@ -735,14 +761,14 @@ async function viewEleves(){
       <button class="btn" onclick="saveEleve('${e0.id}','${cc}')">Enregistrer</button><br><br>
       <button class="btn o" onclick="ED={k:'',id:''};viewEleves()">Annuler</button><br><br>
       <button class="btn o" style="color:#c0392b" onclick="delEleve('${e0.id}')">Supprimer cet élève</button></div>`}}
-  $('v').innerHTML=`${bm()}${edE}<h2>Élèves (${L.length})</h2><div class="card">
+  $('v').innerHTML=`${bm()}${edE}${SEC('li')}<h2>Élèves (${L.length})</h2><div class="card">
   ${L.map(x=>`<div class="row"><div>${esc(x.nom)} ${esc(x.prenom)}<br><small>${esc(x.matricule)}${x.tuteur_nom?' · '+esc(x.tuteur_nom):''}</small></div>
   <span class="tag">${esc(x.inscriptions_eleves?.[0]?.classes?.nom||'sans classe')}</span></div>${dir()?`<div class="row"><small>Codes famille</small><span style="white-space:nowrap"><button class="btn o" style="width:auto" onclick="genCode('${x.id}','parent')">Parent</button> <button class="btn o" style="width:auto" onclick="genCode('${x.id}','eleve')">Élève</button> <button class="btn o" style="width:auto" onclick="ED={k:'eleve',id:'${x.id}'};viewEleves();scrollTo(0,0)">✏️</button></span></div>`:''}`).join('')||'<span class="mut">Aucun élève.</span>'}</div>
-  ${dir()&&C.length?`<div class="card"><b>Importer une liste d’élèves</b><br><small class="mut">Collez une ligne par élève : nom ; prénom ; date de naissance (JJ/MM/AAAA) ; nom du tuteur ; téléphone du tuteur. Les 3 derniers champs sont facultatifs. Maximum 200 élèves. Tous vont dans la classe choisie.</small>
+  ${dir()&&C.length?`${SEC('im')}<div class="card"><b>Importer une liste d’élèves</b><br><small class="mut">Collez une ligne par élève : nom ; prénom ; date de naissance (JJ/MM/AAAA) ; nom du tuteur ; téléphone du tuteur. Les 3 derniers champs sont facultatifs. Maximum 200 élèves. Tous vont dans la classe choisie.</small>
   <label>Classe</label><select id="im_c">${C.map(c=>`<option value="${c.id}" data-a="${c.annee_id}" data-al="${esc(c.annees_scolaires.libelle)}">${esc(c.nom)}</option>`).join('')}</select>
   <label>Liste</label><textarea id="im_t" rows="6" style="width:100%" placeholder="Diallo;Mamadou;12/03/2015;Diallo Alpha;622000000"></textarea>
   <button class="btn o" onclick="importEleves()">Importer</button></div>`:''}
-  ${dir()?`<div class="card"><h2>Ajouter un élève</h2>
+  ${dir()?`${SEC('aj')}<div class="card"><h2>Ajouter un élève</h2>
   <label>Matricule (laisser vide : généré automatiquement)</label><input id="em" placeholder="ex. DIAMA102627001"><label>Nom</label><input id="en"><label>Prénom</label><input id="ep">
   <label>Date de naissance (sert au matricule)</label><input id="ed" type="date"><label>Tuteur</label><input id="et"><label>Téléphone du tuteur</label><input id="etl" type="tel">
   <label>Classe (année courante)</label><select id="ec">${C.map(x=>`<option value="${x.id}" data-a="${x.annee_id}" data-al="${esc(x.annees_scolaires.libelle)}">${esc(x.nom)}</option>`).join('')}</select>
@@ -850,7 +876,7 @@ async function viewNotes(){
   let h=`${bm()}<h2>Notes et classement</h2><div class="card"><label>Classe</label><select onchange="NS.c=this.value;NS.m='';viewNotes()">${opt(X.cl,'id','nom',NS.c)}</select>`;
   if(!X.pe.length){h+=`<br><b>Ajoutez une période</b><label>Libellé (ex. Trimestre 1)</label><input id="pl"><label>Début</label><input id="pd" type="date"><label>Fin</label><input id="pf" type="date"><button class="btn" onclick="addPeriode('${X.an?X.an.id:''}')">Ajouter la période</button></div>`;$('v').innerHTML=h;msg=null;return}
   h+=`<label>Période</label><select onchange="NS.p=this.value;viewNotes()">${opt(X.pe,'id','libelle',NS.p)}</select></div>
-  <div class="card"><b>Matières</b>${P.role==='enseignant'&&!M.length?'<p class="mut">Aucune matière ne vous est encore attribuée par la direction.</p>':''}${M.length?`<label>Matière à noter</label><select onchange="NS.m=this.value;viewNotes()">${opt(M,'id',x=>x.matieres.nom+' (coef. '+x.coefficient+')',NS.m)}</select>`:''}
+  ${SEC('sa')}<div class="card"><b>Matières</b>${P.role==='enseignant'&&!M.length?'<p class="mut">Aucune matière ne vous est encore attribuée par la direction.</p>':''}${M.length?`<label>Matière à noter</label><select onchange="NS.m=this.value;viewNotes()">${opt(M,'id',x=>x.matieres.nom+' (coef. '+x.coefficient+')',NS.m)}</select>`:''}
   ${dir()?`<label>Nouvelle matière</label><input id="mn" placeholder="Mathématiques"><label>Coefficient</label><input id="mk" type="number" value="1" min="1">
   <label>Enseignant</label><select id="me"><option value="">— non attribué —</option>${opt(ENS,'id',x=>nm(x))}</select><button class="btn o" onclick="addMatiere()">Ajouter à la classe</button>`:''}</div>`;
   const el=await elevesDe(NS.c),nmap={};el.forEach(e=>nmap[e.id]=nm(e));
@@ -858,8 +884,8 @@ async function viewNotes(){
     const{data:nt}=await sb.from('notes').select('eleve_id,valeur').eq('evaluation_id',NS.ev);const nv={};(nt||[]).forEach(n=>nv[n.eleve_id]=n.valeur);
     h+=`<div class="card"><b>Saisie (sur 20)</b>${el.map(e=>`<div class="row"><span>${esc(nm(e))}</span><input class="nt" type="number" min="0" max="20" step="0.25" inputmode="decimal" value="${nv[e.id]??''}" onchange="setNote('${e.id}',this.value)"></div>`).join('')||'<br><span class="mut">Aucun élève dans cette classe.</span>'}</div>`}
   const{data:mp}=await sb.from('moyennes_periode').select('eleve_id,moyenne,rang').eq('classe_id',NS.c).eq('periode_id',NS.p).order('rang');
-  h+=`<div class="card"><b>Classement de la période</b>${(mp||[]).map(r=>`<div class="row"><span>${r.rang}. ${esc(nmap[r.eleve_id]||'')}</span><b>${(+r.moyenne).toFixed(2)} / 20</b></div>`).join('')||'<br><span class="mut">Saisissez des notes pour voir le classement.</span>'}</div>
-  <div class="card"><b>Bulletins de la période</b>${el.map(e=>`<div class="row"><span>${esc(nm(e))}</span><button class="btn o" style="width:auto" onclick="bulletin('${e.id}')">Bulletin</button></div>`).join('')||'<br><span class="mut">Aucun élève.</span>'}</div>`;
+  h+=`${SEC('cl')}<div class="card"><b>Classement de la période</b>${(mp||[]).map(r=>`<div class="row"><span>${r.rang}. ${esc(nmap[r.eleve_id]||'')}</span><b>${(+r.moyenne).toFixed(2)} / 20</b></div>`).join('')||'<br><span class="mut">Saisissez des notes pour voir le classement.</span>'}</div>
+  ${SEC('bu')}<div class="card"><b>Bulletins de la période</b>${el.map(e=>`<div class="row"><span>${esc(nm(e))}</span><button class="btn o" style="width:auto" onclick="bulletin('${e.id}')">Bulletin</button></div>`).join('')||'<br><span class="mut">Aucun élève.</span>'}</div>`;
   $('v').innerHTML=h;msg=null}
 async function bulletin(id){
   const[m,pe,cl,el,mp]=await Promise.all([
@@ -914,8 +940,8 @@ async function viewHoraires(){
   const edit=dir()||P.role==='scolarite_univ'||P.role==='enseignant';
   let b='';for(let j=1;j<=6;j++){const d=L.filter(x=>x.jour==j);if(!d.length)continue;
     b+=`<div class="card"><b>${JOURS[j]}</b>${d.map(x=>`<div class="row"><div>${x.debut.slice(0,5)} – ${x.fin.slice(0,5)} · ${esc(x.matieres?x.matieres.nom:'')}<br><small>${esc(x.classes?x.classes.nom:'')}${x.salle?' · salle '+esc(x.salle):''}${en[x.enseignant_id]?' · '+esc(en[x.enseignant_id]):''}</small></div>${edit?`<button class="btn o" style="width:auto" onclick="delCreneau('${x.id}')">Suppr.</button>`:''}</div>`).join('')}</div>`}
-  $('v').innerHTML=`${bm()}<h2>${P.role==='enseignant'?'Mes cours':'Emploi du temps'}</h2>${b||'<div class="card"><span class="mut">Aucun cours programmé.</span></div>'}
-  ${edit?`<div class="card"><b>Ajouter un cours</b><label>Classe</label><select id="hc">${opt(C,'id','nom')}</select>
+  $('v').innerHTML=`${bm()}<h2>${P.role==='enseignant'?'Mes cours':'Emploi du temps'}</h2>${SEC('pl')}${b||'<div class="card"><span class="mut">Aucun cours programmé.</span></div>'}
+  ${edit?`${SEC('aj')}<div class="card"><b>Ajouter un cours</b><label>Classe</label><select id="hc">${opt(C,'id','nom')}</select>
   <label>Matière</label><select id="hm">${opt(M,'id','nom')}</select>
   ${P.role==='enseignant'?'':`<label>Enseignant</label><select id="he"><option value="">—</option>${opt(EN,'id',x=>nm(x))}</select>`}
   <label>Jour</label><select id="hj">${[1,2,3,4,5,6].map(j=>`<option value="${j}">${JOURS[j]}</option>`).join('')}</select>
@@ -937,10 +963,10 @@ async function viewDocs(){
   const ko=x=>x<1048576?Math.max(1,Math.round(x/1024))+' Ko':(x/1048576).toFixed(1)+' Mo';
   $('v').innerHTML=`${bm()}<h2>Documents PDF</h2>
   <div class="seg" style="margin-bottom:10px">${Object.keys(CATS).map(k=>`<button class="${PD.cat==k?'on':''}" onclick="PD.cat='${k}';viewDocs()">${CATS[k]}</button>`).join('')}</div>
-  ${L.map(x=>`<div class="card"><b>${esc(x.titre)}</b><br><small>${x.classes?esc(x.classes.nom)+' · ':''}${new Date(x.cree_le).toLocaleDateString('fr-FR')}${x.taille?' · '+ko(x.taille):''}</small><br><br>
+  ${SEC('li')}${L.map(x=>`<div class="card"><b>${esc(x.titre)}</b><br><small>${x.classes?esc(x.classes.nom)+' · ':''}${new Date(x.cree_le).toLocaleDateString('fr-FR')}${x.taille?' · '+ko(x.taille):''}</small><br><br>
   <button class="btn" style="width:auto" onclick="openDoc('${x.id}')">Ouvrir le PDF</button>
   ${sup(x)?` <button class="btn o" style="width:auto" onclick="delDoc('${x.id}')">Suppr.</button>`:''}</div>`).join('')||'<div class="card"><span class="mut">Aucun document.</span></div>'}
-  ${peut?`<div class="card"><b>Ajouter un PDF (${CATS[PD.cat]})</b>
+  ${peut?`${SEC('aj')}<div class="card"><b>Ajouter un PDF (${CATS[PD.cat]})</b>
   <label>Titre</label><input id="pt" placeholder="${PD.cat==='cours'?'Ex. Mathématiques – Chapitre 3':'Ex. Emploi du temps 6e A – Trimestre 1'}">
   <label>Classe (facultatif)</label><select id="pc"><option value="">— Toutes —</option>${opt(C,'id','nom')}</select>
   <label>Fichier PDF (10 Mo maximum)</label><input id="pf" type="file" accept="application/pdf,.pdf">
@@ -1001,12 +1027,12 @@ async function viewFrais(){
   const T=t.data||[],S=(s.data||[]).filter(x=>!X.an||x.annee_id==X.an.id),N=n.data||[];
   let h=`${bm()}<h2>Frais de scolarité</h2>`;
   if(FR.rc)h+=`<div class="card"><b>Reçu n° ${esc(FR.rc.numero_recu)}</b><br>${esc(E.nom)}<br>Payeur : ${esc(FR.rc.nom)}<br>Montant : <b>${fmt(FR.rc.montant)}</b> (${esc(MODE[FR.rc.mode]||FR.rc.mode)})<br>Date : ${esc(FR.rc.date_paiement)}<br><br><button class="btn o" onclick="window.print()">Imprimer</button><br><br><button class="btn o" onclick="FR.rc=null;viewFrais()">Fermer</button></div>`;
-  h+=`<div class="card"><b>Soldes par élève</b>${S.map(x=>`<div class="row"><div>${esc(x.eleves?nm(x.eleves):'')}<br><small>Payé ${fmt(x.paye)} sur ${fmt(x.du)}</small></div>${x.reste>0?`<button class="btn" style="width:auto" onclick="FR.p='${x.eleve_id}';viewFrais()">Encaisser</button>`:'<span class="tag">Soldé</span>'}</div>`).join('')||'<br><span class="mut">Aucun élève inscrit cette année.</span>'}</div>`;
+  h+=`${SEC('so')}<div class="card"><b>Soldes par élève</b>${S.map(x=>`<div class="row"><div>${esc(x.eleves?nm(x.eleves):'')}<br><small>Payé ${fmt(x.paye)} sur ${fmt(x.du)}</small></div>${x.reste>0?`<button class="btn" style="width:auto" onclick="FR.p='${x.eleve_id}';viewFrais()">Encaisser</button>`:'<span class="tag">Soldé</span>'}</div>`).join('')||'<br><span class="mut">Aucun élève inscrit cette année.</span>'}</div>`;
   if(FR.p){const x=S.find(y=>y.eleve_id==FR.p);
     h+=`<div class="card"><b>Encaisser – ${esc(x&&x.eleves?nm(x.eleves):'')}</b><label>Frais concerné</label><select id="pt">${opt(T,'id',y=>y.libelle+' ('+fmt(y.montant)+')')}</select>
     <label>Montant (GNF)</label><input id="pm" type="number" value="${x?x.reste:''}"><label>Mode de paiement</label><select id="pk">${Object.keys(MODE).map(k=>`<option value="${k}">${MODE[k]}</option>`).join('')}</select>
     <label>Référence (facultatif)</label><input id="pr"><button class="btn" onclick="pay()">Valider et générer le reçu</button><br><br><button class="btn o" onclick="FR.p='';viewFrais()">Annuler</button></div>`}
-  h+=`<div class="card"><b>Définir un frais</b><label>Libellé</label><input id="fl" placeholder="Scolarité"><label>Montant (GNF)</label><input id="fm" type="number">
+  h+=`${SEC('df')}<div class="card"><b>Définir un frais</b><label>Libellé</label><input id="fl" placeholder="Scolarité"><label>Montant (GNF)</label><input id="fm" type="number">
   <label>Niveau concerné</label><select id="fn">${opt(N,'id','libelle')}</select><label>Catégorie</label><select id="fc"><option value="scolarite">Scolarité</option><option value="inscription">Inscription</option><option value="autre">Autre</option></select>
   <button class="btn o" onclick="addFrais('${X.an?X.an.id:''}')">Ajouter le frais</button></div>`;
   $('v').innerHTML=h;msg=null}
@@ -1029,12 +1055,12 @@ async function viewFraisUniv(){
   const dir_=P.role==='direction';
   let h=`${bm()}<h2>Frais de scolarité${AN?' · '+esc(AN.libelle):''}</h2>`;
   if(FR.rc)h+=`<div class="card"><b>Reçu n° ${esc(FR.rc.numero_recu)}</b><br>${esc(E.nom)}<br>Payeur : ${esc(FR.rc.nom)}<br>Montant : <b>${fmt(FR.rc.montant)}</b> (${esc(MODE[FR.rc.mode]||FR.rc.mode)})<br>Date : ${esc(FR.rc.date_paiement)}<br><br><button class="btn o" onclick="window.print()">Imprimer</button><br><br><button class="btn o" onclick="FR.rc=null;viewFrais()">Fermer</button></div>`;
-  h+=`<div class="card"><b>Soldes par étudiant</b>${S.map(x=>`<div class="row"><div>${esc(x.etudiants?nm(x.etudiants):'')}<br><small>${esc(x.filieres?x.filieres.nom:'')} · payé ${fmt(x.paye)} sur ${fmt(x.du)}</small></div>${x.du===0?'<span class="tag">aucun frais</span>':x.reste>0?`<button class="btn" style="width:auto" onclick="FR.p='${x.etudiant_id}';viewFrais()">Encaisser</button>`:'<span class="tag">Soldé</span>'}</div>`).join('')||'<br><span class="mut">Aucun étudiant inscrit cette année.</span>'}</div>`;
+  h+=`${SEC('so')}<div class="card"><b>Soldes par étudiant</b>${S.map(x=>`<div class="row"><div>${esc(x.etudiants?nm(x.etudiants):'')}<br><small>${esc(x.filieres?x.filieres.nom:'')} · payé ${fmt(x.paye)} sur ${fmt(x.du)}</small></div>${x.du===0?'<span class="tag">aucun frais</span>':x.reste>0?`<button class="btn" style="width:auto" onclick="FR.p='${x.etudiant_id}';viewFrais()">Encaisser</button>`:'<span class="tag">Soldé</span>'}</div>`).join('')||'<br><span class="mut">Aucun étudiant inscrit cette année.</span>'}</div>`;
   if(FR.p){const x=S.find(y=>y.etudiant_id==FR.p),TT=T.filter(y=>x&&y.filiere_id===x.filiere_id);
     h+=`<div class="card"><b>Encaisser – ${esc(x&&x.etudiants?nm(x.etudiants):'')}</b>${TT.length?`<label>Frais concerné</label><select id="pt">${opt(TT,'id',y=>y.libelle+' ('+fmt(y.montant)+')')}</select>
     <label>Montant (GNF)</label><input id="pm" type="number" value="${x?x.reste:''}"><label>Mode de paiement</label><select id="pk">${Object.keys(MODE).map(k=>`<option value="${k}">${MODE[k]}</option>`).join('')}</select>
     <label>Référence (facultatif)</label><input id="pr"><button class="btn" onclick="payU()">Valider et générer le reçu</button>`:'<p class="mut">Aucun frais défini pour cette filière.</p>'}<br><br><button class="btn o" onclick="FR.p='';viewFrais()">Annuler</button></div>`}
-  h+=`<div class="card"><b>Frais définis</b>${T.map(x=>`<div class="row"><div>${esc(x.libelle)}<br><small>${esc(x.filieres?x.filieres.nom:'')}${x.niveaux?' · '+esc(x.niveaux.libelle):' · tous niveaux'} · ${fmt(x.montant)}</small></div>${dir_?`<button class="btn o" style="width:auto" onclick="delFraisU('${x.id}')">🗑</button>`:''}</div>`).join('')||'<br><span class="mut">Aucun frais défini.</span>'}</div>`;
+  h+=`${SEC('df')}<div class="card"><b>Frais définis</b>${T.map(x=>`<div class="row"><div>${esc(x.libelle)}<br><small>${esc(x.filieres?x.filieres.nom:'')}${x.niveaux?' · '+esc(x.niveaux.libelle):' · tous niveaux'} · ${fmt(x.montant)}</small></div>${dir_?`<button class="btn o" style="width:auto" onclick="delFraisU('${x.id}')">🗑</button>`:''}</div>`).join('')||'<br><span class="mut">Aucun frais défini.</span>'}</div>`;
   h+=`<div class="card"><b>Définir un frais</b>${(AN&&FI.length)?`<label>Libellé</label><input id="fl" placeholder="Scolarité">
   <label>Montant (GNF)</label><input id="fm" type="number" min="0"><label>Filière</label><select id="ff">${FI.map(x=>`<option value="${x.id}">${esc(x.nom)} (${GR[x.grade]||''})</option>`).join('')}</select>
   <label>Niveau</label><select id="fn"><option value="">Tous les niveaux</option>${opt(NI,'id','libelle')}</select><label>Catégorie</label><select id="fc"><option value="scolarite">Scolarité</option><option value="inscription">Inscription</option><option value="autre">Autre</option></select>
